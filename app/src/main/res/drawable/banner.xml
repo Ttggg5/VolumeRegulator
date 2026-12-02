@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180 TV launcher banner: speaker with fine volume bars. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#1A73E8" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M60,70h25l30,-25v90l-30,-25h-25z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M140,110h8v10h-8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M155,104h8v16h-8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M170,98h8v22h-8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M185,92h8v28h-8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M200,86h8v34h-8z" />
+    <path android:fillColor="#AECBFA" android:pathData="M215,80h8v40h-8z" />
+    <path android:fillColor="#AECBFA" android:pathData="M230,74h8v46h-8z" />
+    <path android:fillColor="#AECBFA" android:pathData="M245,68h8v52h-8z" />
+    <path android:fillColor="#AECBFA" android:pathData="M260,62h8v58h-8z" />
+</vector>

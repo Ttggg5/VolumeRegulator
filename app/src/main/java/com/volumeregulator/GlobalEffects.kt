@@ -1,0 +1,98 @@
+package com.volumeregulator
+
+import android.media.audiofx.DynamicsProcessing
+import android.util.Log
+
+/**
+ * Holds the DynamicsProcessing effects used for software attenuation.
+ *
+ * Two modes:
+ *  - GLOBAL: one effect on audio session 0 (the output mix). Deprecated by Android
+ *    but still honoured by many devices; affects all apps.
+ *  - SESSIONS: one effect per player session announced through
+ *    AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION. Only covers players
+ *    that send that broadcast.
+ */
+class GlobalEffects {
+    enum class Mode { GLOBAL, SESSIONS }
+
+    private val effects = mutableMapOf<Int, DynamicsProcessing>()
+    private val knownSessions = mutableSetOf<Int>()
+    private var gainDb = 0f
+
+    var mode: Mode = Mode.GLOBAL
+        private set
+
+    var lastError: String? = null
+        private set
+
+    val globalAttached: Boolean get() = effects.containsKey(GLOBAL_SESSION)
+    val sessionCount: Int get() = effects.keys.count { it != GLOBAL_SESSION }
+
+    fun setMode(newMode: Mode) {
+        mode = newMode
+        releaseAll()
+        when (newMode) {
+            Mode.GLOBAL -> attach(GLOBAL_SESSION)
+            Mode.SESSIONS -> knownSessions.forEach { attach(it) }
+        }
+    }
+
+    fun onSessionOpened(sessionId: Int) {
+        if (sessionId <= 0) return
+        knownSessions += sessionId
+        if (mode == Mode.SESSIONS) attach(sessionId)
+    }
+
+    fun onSessionClosed(sessionId: Int) {
+        knownSessions -= sessionId
+        effects.remove(sessionId)?.let { runCatching { it.release() } }
+    }
+
+    fun setGain(db: Float) {
+        gainDb = db
+        if (mode == Mode.GLOBAL && !globalAttached) attach(GLOBAL_SESSION)
+        effects.values.forEach { apply(it) }
+    }
+
+    fun releaseAll() {
+        effects.values.forEach { runCatching { it.release() } }
+        effects.clear()
+    }
+
+    private fun attach(sessionId: Int) {
+        if (effects.containsKey(sessionId)) return
+        try {
+            val config = DynamicsProcessing.Config.Builder(
+                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                2,     // channel count
+                false, 0, // pre-EQ
+                false, 0, // multi-band compressor
+                false, 0, // post-EQ
+                false,    // limiter
+            ).build()
+            val dp = DynamicsProcessing(Int.MAX_VALUE, sessionId, config)
+            effects[sessionId] = dp
+            apply(dp)
+            lastError = null
+        } catch (e: Exception) {
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
+            Log.w(TAG, "Cannot attach effect to session $sessionId", e)
+        }
+    }
+
+    private fun apply(dp: DynamicsProcessing) {
+        try {
+            dp.setInputGainAllChannelsTo(gainDb)
+            if (!dp.enabled) dp.enabled = true
+        } catch (e: Exception) {
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
+            Log.w(TAG, "Cannot set gain", e)
+        }
+    }
+
+    companion object {
+        private const val TAG = "GlobalEffects"
+        const val GLOBAL_SESSION = 0
+    }
+}

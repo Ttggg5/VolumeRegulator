@@ -1,0 +1,110 @@
+package com.volumeregulator
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import java.util.Locale
+
+class MainActivity : Activity() {
+    private lateinit var controller: VolumeController
+    private lateinit var status: TextView
+    private lateinit var toggleEnabled: Button
+    private lateinit var toggleMode: Button
+    private lateinit var volumeValue: TextView
+    private lateinit var subStepsValue: TextView
+    private lateinit var stepDbValue: TextView
+
+    private val listener: () -> Unit = { render() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        controller = VolumeController.get(this)
+
+        status = findViewById(R.id.status)
+        toggleEnabled = findViewById(R.id.toggle_enabled)
+        toggleMode = findViewById(R.id.toggle_mode)
+
+        findViewById<Button>(R.id.open_accessibility).setOnClickListener { openAccessibilitySettings() }
+        toggleEnabled.setOnClickListener { controller.enabled = !controller.enabled }
+        toggleMode.setOnClickListener {
+            controller.effectMode = when (controller.effectMode) {
+                GlobalEffects.Mode.GLOBAL -> GlobalEffects.Mode.SESSIONS
+                GlobalEffects.Mode.SESSIONS -> GlobalEffects.Mode.GLOBAL
+            }
+        }
+        findViewById<Button>(R.id.test).setOnClickListener { controller.testAttenuation() }
+
+        volumeValue = setupRow(R.id.row_volume, R.string.label_volume,
+            onMinus = { controller.step(-1) }, onPlus = { controller.step(1) })
+        subStepsValue = setupRow(R.id.row_sub_steps, R.string.label_sub_steps,
+            onMinus = { controller.subSteps -= 1 }, onPlus = { controller.subSteps += 1 })
+        stepDbValue = setupRow(R.id.row_step_db, R.string.label_step_db,
+            onMinus = { controller.stepDb -= 0.5f }, onPlus = { controller.stepDb += 0.5f })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller.addListener(listener)
+        controller.syncWithSystem()
+        render()
+    }
+
+    override fun onPause() {
+        controller.removeListener(listener)
+        super.onPause()
+    }
+
+    private fun setupRow(rowId: Int, labelRes: Int, onMinus: () -> Unit, onPlus: () -> Unit): TextView {
+        val row = findViewById<View>(rowId)
+        row.findViewById<TextView>(R.id.label).setText(labelRes)
+        row.findViewById<Button>(R.id.minus).setOnClickListener { onMinus() }
+        row.findViewById<Button>(R.id.plus).setOnClickListener { onPlus() }
+        return row.findViewById(R.id.value)
+    }
+
+    private fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        runCatching { startActivity(intent) }
+            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+    }
+
+    private fun render() {
+        val engine = controller.engine
+        val out = controller.currentOutput
+        val effects = controller.effects
+
+        val lines = mutableListOf<String>()
+        lines += getString(
+            if (VolumeKeyService.isEnabled(this)) R.string.status_accessibility_on
+            else R.string.status_accessibility_off
+        )
+        when (effects.mode) {
+            GlobalEffects.Mode.GLOBAL -> lines += if (effects.globalAttached) {
+                getString(R.string.status_global_ok)
+            } else {
+                getString(R.string.status_global_fail, effects.lastError ?: "")
+            }
+            GlobalEffects.Mode.SESSIONS -> lines += getString(R.string.status_sessions, effects.sessionCount)
+        }
+        lines += getString(
+            R.string.status_output,
+            out.systemIndex, engine.maxIndex, out.gainDb,
+            engine.stepSizeDb(out.systemIndex.coerceAtLeast(1)),
+        )
+        status.text = lines.joinToString("\n")
+
+        toggleEnabled.setText(if (controller.enabled) R.string.enabled_on else R.string.enabled_off)
+        toggleMode.setText(
+            if (controller.effectMode == GlobalEffects.Mode.GLOBAL) R.string.mode_global
+            else R.string.mode_sessions
+        )
+        volumeValue.text = "${controller.level} / ${engine.maxLevel}"
+        subStepsValue.text = controller.subSteps.toString()
+        stepDbValue.text = String.format(Locale.US, "%.1f", controller.stepDb)
+    }
+}

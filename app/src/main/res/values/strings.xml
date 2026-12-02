@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">音量微調</string>
+    <string name="accessibility_description">攔截遙控器的音量鍵，把系統每一格音量再細分成更小的段數。此服務不會讀取畫面內容。</string>
+    <string name="overlay_volume">音量 %1$d / %2$d</string>
+    <string name="system_index">系統格</string>
+
+    <string name="title">音量微調設定</string>
+    <string name="open_accessibility">開啟「無障礙」設定</string>
+    <string name="enabled_on">微調：開啟（按此關閉）</string>
+    <string name="enabled_off">微調：關閉（按此開啟）</string>
+    <string name="label_volume">音量</string>
+    <string name="label_sub_steps">每格細分段數</string>
+    <string name="label_step_db">每格音量差（dB，未知時使用）</string>
+    <string name="mode_global">衰減方式：全域輸出（按此切換）</string>
+    <string name="mode_sessions">衰減方式：個別 App 播放器（按此切換）</string>
+    <string name="test_attenuation">測試：降低 20 dB 持續 2.5 秒</string>
+    <string name="status_accessibility_on">✔ 音量鍵攔截服務：已啟用</string>
+    <string name="status_accessibility_off">✘ 音量鍵攔截服務：未啟用 —— 請到「設定 > 系統 > 無障礙」開啟「音量微調」</string>
+    <string name="status_global_ok">✔ 全域音效：已掛上</string>
+    <string name="status_global_fail">✘ 全域音效：掛載失敗 %1$s</string>
+    <string name="status_sessions">個別播放器 session 數：%1$d</string>
+    <string name="status_output">系統格 %1$d / %2$d，額外衰減 %3$.1f dB，此格實際 %4$.1f dB</string>
+    <string name="hint">使用方式：播放影片或音樂時按「測試」，若聲音明顯變小代表此方式有效；若沒變化，請切換衰減方式後再測一次。藍牙裝置請確認遙控器的音量鍵不是設定成直接控制電視或喇叭（設定 > 遙控器與配件）。</string>
+</resources>
