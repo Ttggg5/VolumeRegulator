@@ -114,8 +114,11 @@ class OverlaySettingsActivity : Activity() {
         setText(R.id.cycle_color, getString(R.string.overlay_color, colorName(this, s)))
         setText(R.id.cycle_theme, getString(R.string.overlay_theme, getString(themeName(s.theme))))
         setText(R.id.cycle_glass, getString(R.string.overlay_glass, getString(glassName(s.glass))))
-        findViewById<View>(R.id.glass_hint).visibility =
-            if (s.glass != OverlaySettings.Glass.OFF && !GlassSupport.isAvailable(this)) View.VISIBLE else View.GONE
+        val blur = GlassSupport.status(this)
+        val hint = findViewById<TextView>(R.id.glass_hint)
+        hint.visibility = if (s.glass != OverlaySettings.Glass.OFF && !blur.crossWindow) View.VISIBLE else View.GONE
+        hint.text = blurHintText(this, blur, blur.method(s.samsungBlur))
+        preview.realBlur = s.glass != OverlaySettings.Glass.OFF && blur.method(s.samsungBlur) != BlurMethod.NONE
         setText(R.id.cycle_position, getString(R.string.overlay_position, getString(positionName(s.position))))
         setText(R.id.cycle_animation, getString(R.string.overlay_animation, getString(animationName(s.animation))))
         setText(R.id.cycle_speed, getString(R.string.overlay_speed, getString(speedName(s.speed))))
@@ -172,6 +175,23 @@ class OverlaySettingsActivity : Activity() {
             OverlaySettings.Glass.LIGHT -> R.string.glass_light
             OverlaySettings.Glass.MEDIUM -> R.string.glass_medium
             OverlaySettings.Glass.STRONG -> R.string.glass_strong
+        }
+
+        /** Explains why real blur is off and what the overlay uses instead. */
+        fun blurHintText(context: android.content.Context, status: BlurStatus, method: BlurMethod): String {
+            val reasons = status.reasons.joinToString("\n") { "• " + context.getString(reasonText(it)) }
+            val fallback = context.getString(
+                if (method == BlurMethod.SAMSUNG) R.string.blur_using_samsung else R.string.blur_using_translucent
+            )
+            return context.getString(R.string.blur_off_title) + "\n" + reasons + "\n" + fallback
+        }
+
+        fun reasonText(r: BlurReason) = when (r) {
+            BlurReason.API_TOO_OLD -> R.string.blur_reason_api
+            BlurReason.POWER_SAVE -> R.string.blur_reason_power
+            BlurReason.WINDOW_BLURS_DISABLED -> R.string.blur_reason_dev
+            BlurReason.REDUCE_TRANSPARENCY -> R.string.blur_reason_reduce
+            BlurReason.SYSTEM_DISABLED -> R.string.blur_reason_system
         }
 
         fun gravityOf(p: OverlaySettings.Position): Int {

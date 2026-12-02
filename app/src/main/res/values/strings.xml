@@ -90,4 +90,12 @@
     <string name="glass_light">弱</string>
     <string name="glass_medium">中</string>
     <string name="glass_strong">強</string>
+    <string name="blur_off_title">系統的即時模糊目前關閉：</string>
+    <string name="blur_reason_api">Android 版本低於 12</string>
+    <string name="blur_reason_power">省電模式已開啟（關閉後即可使用）</string>
+    <string name="blur_reason_dev">開發人員選項中的「允許視窗層級模糊處理」已關閉</string>
+    <string name="blur_reason_reduce">輔助功能「降低透明度和模糊效果」已開啟</string>
+    <string name="blur_reason_system">裝置廠商停用了 Android 的跨視窗模糊</string>
+    <string name="blur_using_samsung">已改用 Samsung 模糊（實驗性）。</string>
+    <string name="blur_using_translucent">目前使用半透明效果。</string>
 </resources>

@@ -33,7 +33,8 @@ class PhoneActivity : ComponentActivity() {
 
     private var homeState by mutableStateOf(HomeState())
     private var overlaySettings by mutableStateOf(OverlaySettings.PHONE_DEFAULTS)
-    private var glassAvailable by mutableStateOf(false)
+    private var blurStatus by mutableStateOf(BlurStatus(false, emptyList(), false))
+    private var unlistenBlur: () -> Unit = {}
 
     private val listener: () -> Unit = { refresh() }
 
@@ -83,7 +84,8 @@ class PhoneActivity : ComponentActivity() {
                     if (appearance) {
                         PhoneAppearanceScreen(
                             settings = overlaySettings,
-                            glassAvailable = glassAvailable,
+                            blurStatus = blurStatus,
+                            onOpenSettings = ::openSettings,
                             hasSystemColors = GlassSupport.hasSystemColors,
                             onChange = ::saveOverlay,
                             onReset = { saveOverlay(store.defaults) },
@@ -106,14 +108,22 @@ class PhoneActivity : ComponentActivity() {
         super.onResume()
         controller.addListener(listener)
         controller.syncWithSystem()
-        glassAvailable = GlassSupport.isAvailable(this)
+        blurStatus = GlassSupport.status(this)
+        unlistenBlur = GlassSupport.listen(this) { blurStatus = GlassSupport.status(this) }
         refresh()
     }
 
     override fun onPause() {
         controller.endCompare()
         controller.removeListener(listener)
+        unlistenBlur()
+        unlistenBlur = {}
         super.onPause()
+    }
+
+    private fun openSettings(action: String) {
+        runCatching { startActivity(Intent(action)) }
+            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
     }
 
     private fun saveOverlay(s: OverlaySettings) {

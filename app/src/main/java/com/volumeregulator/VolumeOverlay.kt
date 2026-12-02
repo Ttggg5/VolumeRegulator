@@ -1,6 +1,5 @@
 package com.volumeregulator
 
-import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
@@ -34,10 +33,11 @@ class VolumeOverlay(private val context: Context) {
     private val bar = VolumeBarView(themed).apply { inWindow = true }
     private var dialog: Dialog? = null
     private var settings = OverlaySettings()
+    private var blurMethod = BlurMethod.NONE
 
     /** Transition progress: 0 = hidden, 1 = fully shown. */
     private var progress = 0f
-    private var animator: ValueAnimator? = null
+    private val animator = FrameAnimator()
     private var exiting = false
 
     fun show(level: Int, maxLevel: Int, output: VolumeEngine.Output) {
@@ -45,7 +45,10 @@ class VolumeOverlay(private val context: Context) {
         val changed = newSettings != settings
         settings = newSettings
         if (changed) bar.settings = newSettings
-        bar.realBlur = blurAvailable()
+        val method = GlassSupport.method(context, settings)
+        val methodChanged = method != blurMethod
+        blurMethod = method
+        bar.realBlur = method != BlurMethod.NONE
         val detail = detailText(context, output)
 
         val d = dialog
@@ -56,7 +59,7 @@ class VolumeOverlay(private val context: Context) {
             applyProgress()
             animateTo(1f)
         } else {
-            if (changed) configureWindow(d)
+            if (changed || methodChanged) configureWindow(d)
             bar.setValue(level, maxLevel, detail, animate = true)
             if (exiting) animateTo(1f)
         }
@@ -74,18 +77,13 @@ class VolumeOverlay(private val context: Context) {
     /** Closes the window immediately (service shutting down). */
     fun removeNow() {
         handler.removeCallbacks(hideRunnable)
-        animator?.cancel()
-        animator = null
+        animator.cancel()
         dialog?.let { runCatching { it.dismiss() } }
         dialog = null
         (bar.parent as? ViewGroup)?.removeView(bar)
         exiting = false
         progress = 0f
     }
-
-    private fun blurAvailable(): Boolean =
-        settings.glass != OverlaySettings.Glass.OFF &&
-            Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled
 
     private fun createWindow(): Boolean {
         val d = Dialog(themed, R.style.OverlayWindow)
@@ -102,7 +100,9 @@ class VolumeOverlay(private val context: Context) {
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         configureWindow(d)
-        return runCatching { d.show() }.onSuccess { dialog = d }.isSuccess
+        val shown = runCatching { d.show() }.onSuccess { dialog = d }.isSuccess
+        if (shown) applySamsungBlur(d)
+        return shown
     }
 
     /** Applies position, shape and blur from the current settings. */
@@ -125,29 +125,38 @@ class VolumeOverlay(private val context: Context) {
         }
         w.setGravity(horizontal or vertical)
         applyProgress()
+        if (d.isShowing) applySamsungBlur(d)
+    }
+
+    /** Samsung's blur is set once per window; the window alpha fades it with the bar. */
+    private fun applySamsungBlur(d: Dialog) {
+        val decor = d.window?.decorView ?: return
+        if (blurMethod == BlurMethod.SAMSUNG) {
+            val ok = SamsungBlur.apply(decor, (settings.glass.radiusDp * density).toInt(), bar.cornerRadiusPx())
+            if (!ok) {
+                blurMethod = BlurMethod.NONE
+                bar.realBlur = false
+            }
+        } else if (SamsungBlur.isSupported) {
+            SamsungBlur.apply(decor, 0, 0f)
+        }
     }
 
     private fun animateTo(end: Float) {
-        animator?.cancel()
         exiting = end == 0f
         val duration = if (settings.animation == OverlaySettings.Animation.NONE) 0L
         else (settings.speed.durationMs * kotlin.math.abs(end - progress)).toLong()
-        animator = ValueAnimator.ofFloat(progress, end).apply {
-            this.duration = duration
-            interpolator = if (end > progress) DecelerateInterpolator() else AccelerateInterpolator()
-            addUpdateListener {
-                progress = it.animatedValue as Float
+        animator.start(
+            from = progress,
+            to = end,
+            durationMs = duration,
+            interpolator = if (end > progress) DecelerateInterpolator() else AccelerateInterpolator(),
+            onUpdate = {
+                progress = it
                 applyProgress()
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (!cancelled && end == 0f) removeNow()
-                }
-            })
-            start()
-        }
+            },
+            onEnd = { if (end == 0f) removeNow() },
+        )
     }
 
     /** Moves / fades / blurs the window according to [progress]. */
@@ -155,7 +164,8 @@ class VolumeOverlay(private val context: Context) {
         val w = dialog?.window ?: return
         val p = progress
         val anim = settings.animation
-        val lp = w.attributes
+        // Copy so the window sees a real change on every frame.
+        val lp = WindowManager.LayoutParams().apply { copyFrom(w.attributes) }
         val edge = (EDGE_DP * density).toInt()
         val pos = settings.position
         var x = if (pos.horizontal == 0) 0 else edge
@@ -178,7 +188,7 @@ class VolumeOverlay(private val context: Context) {
         bar.scaleY = scale
 
         if (Build.VERSION.SDK_INT >= 31) {
-            val radius = if (blurAvailable()) (settings.glass.radiusDp * density * p).toInt() else 0
+            val radius = if (blurMethod == BlurMethod.SYSTEM) (settings.glass.radiusDp * density * p).toInt() else 0
             w.setBackgroundBlurRadius(radius)
         }
     }

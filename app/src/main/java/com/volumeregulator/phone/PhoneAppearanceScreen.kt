@@ -68,6 +68,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.provider.Settings
+import com.volumeregulator.BlurMethod
+import com.volumeregulator.BlurReason
+import com.volumeregulator.BlurStatus
 import com.volumeregulator.OverlaySettings
 import com.volumeregulator.OverlaySettings.Animation
 import com.volumeregulator.OverlaySettings.Glass
@@ -84,13 +88,15 @@ import kotlin.math.roundToInt
 @Composable
 fun PhoneAppearanceScreen(
     settings: OverlaySettings,
-    glassAvailable: Boolean,
+    blurStatus: BlurStatus,
+    onOpenSettings: (String) -> Unit,
     hasSystemColors: Boolean,
     onChange: (OverlaySettings) -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit,
 ) {
     var player by remember { mutableStateOf<PreviewPlayer?>(null) }
+    val blurMethod = if (settings.glass == Glass.OFF) BlurMethod.NONE else blurStatus.method(settings.samsungBlur)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -114,7 +120,7 @@ fun PhoneAppearanceScreen(
         Column(Modifier.padding(padding).fillMaxSize()) {
             Preview(
                 settings = settings,
-                realBlur = glassAvailable,
+                realBlur = blurMethod != BlurMethod.NONE,
                 onPlayer = { player = it },
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(240.dp),
             )
@@ -137,12 +143,8 @@ fun PhoneAppearanceScreen(
                         listOf(Glass.OFF to "關", Glass.LIGHT to "弱", Glass.MEDIUM to "中", Glass.STRONG to "強"),
                         settings.glass,
                     ) { onChange(settings.copy(glass = it)) }
-                    if (settings.glass != Glass.OFF && !glassAvailable) {
-                        Text(
-                            "此裝置目前不支援即時模糊（需 Android 12 以上，且未開啟省電模式），會使用半透明效果。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                    if (settings.glass != Glass.OFF && !blurStatus.crossWindow) {
+                        BlurHelp(blurStatus, blurMethod, settings, onChange, onOpenSettings)
                     }
                     SliderRow("背景不透明度", "${settings.backgroundAlpha}%", settings.backgroundAlpha.toFloat(), 0f..100f, 9) {
                         onChange(settings.copy(backgroundAlpha = it.roundToInt()))
@@ -167,6 +169,13 @@ fun PhoneAppearanceScreen(
                         listOf(Animation.SLIDE to "滑入", Animation.FADE to "淡入", Animation.SCALE to "縮放", Animation.NONE to "無"),
                         settings.animation,
                     ) { onChange(settings.copy(animation = it)) }
+                    if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                        Text(
+                            "系統已移除或減少動畫；音量條仍會依這裡的設定播放動畫（選「無」可關閉）。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Label("速度")
                     Segmented(
                         listOf(Speed.FAST to "快", Speed.NORMAL to "一般", Speed.SLOW to "慢"),
@@ -174,6 +183,55 @@ fun PhoneAppearanceScreen(
                     ) { onChange(settings.copy(speed = it)) }
                 }
             }
+        }
+    }
+}
+
+/** Why real blur is off, how to fix it, and the Samsung fallback switch. */
+@Composable
+private fun BlurHelp(
+    status: BlurStatus,
+    method: BlurMethod,
+    settings: OverlaySettings,
+    onChange: (OverlaySettings) -> Unit,
+    onOpenSettings: (String) -> Unit,
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("系統的即時模糊目前關閉", style = MaterialTheme.typography.titleSmall)
+            status.reasons.forEach { reason ->
+                val (text, action, button) = when (reason) {
+                    BlurReason.API_TOO_OLD -> Triple("Android 版本低於 12，無法模糊背後畫面。", null, null)
+                    BlurReason.POWER_SAVE -> Triple("省電模式已開啟，關閉後即可使用。", Settings.ACTION_BATTERY_SAVER_SETTINGS, "電池設定")
+                    BlurReason.WINDOW_BLURS_DISABLED -> Triple(
+                        "開發人員選項的「允許視窗層級模糊處理」已關閉。",
+                        Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "開發人員選項",
+                    )
+                    BlurReason.REDUCE_TRANSPARENCY -> Triple(
+                        "輔助功能「降低透明度和模糊效果」已開啟。",
+                        Settings.ACTION_ACCESSIBILITY_SETTINGS, "輔助功能",
+                    )
+                    BlurReason.SYSTEM_DISABLED -> Triple(
+                        "裝置廠商停用了 Android 的跨視窗模糊（Samsung 等廠牌常見）。",
+                        null, null,
+                    )
+                }
+                Text("• $text", style = MaterialTheme.typography.bodySmall)
+                if (action != null && button != null) {
+                    TextButton(onClick = { onOpenSettings(action) }) { Text("開啟$button") }
+                }
+            }
+            if (status.samsungSupported && BlurReason.API_TOO_OLD !in status.reasons) {
+                SwitchRow("使用 Samsung 模糊（實驗性）", settings.samsungBlur) { onChange(settings.copy(samsungBlur = it)) }
+            }
+            Text(
+                when (method) {
+                    BlurMethod.SAMSUNG -> "音量條會改用 Samsung 的模糊；若實際沒有模糊效果請告訴開發者。"
+                    else -> "音量條目前使用半透明效果。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+            )
         }
     }
 }

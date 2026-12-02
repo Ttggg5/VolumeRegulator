@@ -1,6 +1,5 @@
 package com.volumeregulator
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
@@ -59,7 +58,7 @@ class VolumeBarView @JvmOverloads constructor(
     private var shown = 0f
     private var target = 0f
     private var detail: String = ""
-    private var animator: ValueAnimator? = null
+    private val animator = FrameAnimator()
 
     private val density = resources.displayMetrics.density
     private val scaledDensity get() = density * resources.configuration.fontScale
@@ -103,25 +102,20 @@ class VolumeBarView @JvmOverloads constructor(
         detail = detailText
         val newTarget = if (maxLevel <= 0) 0f else (level.toFloat() / maxLevel).coerceIn(0f, 1f)
         target = newTarget
-        animator?.cancel()
+        animator.cancel()
         if (!animate || !isAttachedToWindow) {
             shown = newTarget
             invalidate()
             return
         }
-        animator = ValueAnimator.ofFloat(shown, newTarget).apply {
-            duration = VALUE_ANIMATION_MS
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                shown = it.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
+        animator.start(shown, newTarget, VALUE_ANIMATION_MS, DecelerateInterpolator(), onUpdate = {
+            shown = it
+            invalidate()
+        })
     }
 
     override fun onDetachedFromWindow() {
-        animator?.cancel()
+        animator.cancel()
         shown = target
         super.onDetachedFromWindow()
     }

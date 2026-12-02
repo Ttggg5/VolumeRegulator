@@ -14,11 +14,9 @@ class PreviewPlayer(private val bar: VolumeBarView) {
     /** Shows the static preview value. */
     fun reset() {
         handler.removeCallbacksAndMessages(null)
-        bar.animate().cancel()
         level = START
         bar.setValue(level, MAX, detail(), animate = false)
-        bar.alpha = 1f; bar.translationX = 0f; bar.translationY = 0f
-        bar.scaleX = 1f; bar.scaleY = 1f
+        BarAnimations.setShown(bar, bar.settings)
     }
 
     fun play(settings: OverlaySettings) {

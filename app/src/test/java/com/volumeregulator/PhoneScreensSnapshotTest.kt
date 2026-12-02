@@ -73,7 +73,7 @@ class PhoneScreensSnapshotTest {
         dark(false)
         paparazzi.snapshot {
             PhoneTheme(dark = false, dynamic = false) {
-                PhoneAppearanceScreen(OverlaySettings.PHONE_DEFAULTS, glassAvailable = true, hasSystemColors = false, {}, {}, {})
+                PhoneAppearanceScreen(OverlaySettings.PHONE_DEFAULTS, blurStatus = BlurStatus(true, emptyList(), false), onOpenSettings = {}, hasSystemColors = false, onChange = {}, onReset = {}, onBack = {})
             }
         }
     }
@@ -84,7 +84,20 @@ class PhoneScreensSnapshotTest {
             PhoneTheme(dark = true, dynamic = false) {
                 PhoneAppearanceScreen(
                     OverlaySettings(style = OverlaySettings.Style.CARD, position = OverlaySettings.Position.TOP_CENTER, theme = OverlaySettings.Theme.DARK, useSystemColor = false),
-                    glassAvailable = true, hasSystemColors = false, {}, {}, {},
+                    blurStatus = BlurStatus(true, emptyList(), false), onOpenSettings = {}, hasSystemColors = false, onChange = {}, onReset = {}, onBack = {},
+                )
+            }
+        }
+    }
+
+    @Test fun appearanceBlurHelpTall() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4200))
+        paparazzi.snapshot {
+            PhoneTheme(dark = false, dynamic = false) {
+                PhoneAppearanceScreen(
+                    OverlaySettings.PHONE_DEFAULTS,
+                    blurStatus = BlurStatus(false, listOf(BlurReason.POWER_SAVE, BlurReason.SYSTEM_DISABLED), samsungSupported = true),
+                    onOpenSettings = {}, hasSystemColors = false, onChange = {}, onReset = {}, onBack = {},
                 )
             }
         }
