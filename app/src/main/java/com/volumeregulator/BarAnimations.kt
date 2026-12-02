@@ -10,7 +10,7 @@ import android.view.animation.DecelerateInterpolator
  */
 object BarAnimations {
     private const val SLIDE_DP = 48f
-    private const val SCALE_FROM = 0.85f
+    private const val EDGE_DP = 16f
 
     private fun animatorOf(view: View): FrameAnimator =
         (view.getTag(R.id.bar_animator) as? FrameAnimator) ?: FrameAnimator().also { view.setTag(R.id.bar_animator, it) }
@@ -19,14 +19,35 @@ object BarAnimations {
         if (s.animation == OverlaySettings.Animation.NONE) 0L else s.speed.durationMs
 
     /** Applies transition progress p (0 = hidden, 1 = shown) to the view. */
+    /** Same motion as the overlay window ([OverlayMotion]), applied to view properties. */
     private fun applyProgress(view: View, s: OverlaySettings, p: Float) {
-        val d = SLIDE_DP * view.resources.displayMetrics.density
-        val (dx, dy) = s.position.slideFrom
+        val density = view.resources.displayMetrics.density
         val anim = s.animation
-        view.alpha = if (anim == OverlaySettings.Animation.NONE) 1f else p
-        view.translationX = if (anim == OverlaySettings.Animation.SLIDE) dx * d * (1 - p) else 0f
-        view.translationY = if (anim == OverlaySettings.Animation.SLIDE) dy * d * (1 - p) else 0f
-        val scale = if (anim == OverlaySettings.Animation.SCALE) SCALE_FROM + (1 - SCALE_FROM) * p else 1f
+        val pos = s.position
+        view.alpha = OverlayMotion.alpha(anim, p)
+        if (anim == OverlaySettings.Animation.SLIDE) {
+            // Slide in from beyond the edge of the preview area (it clips like the screen).
+            val (dx, dy) = pos.slideFrom
+            val edge = EDGE_DP * density
+            val small = SLIDE_DP * density
+            view.translationX = when {
+                dx == 0 -> 0f
+                pos.horizontal == 0 -> dx * small * (1 - p)
+                else -> dx * (edge + view.width) * (1 - p)
+            }
+            view.translationY = when {
+                dy == 0 -> 0f
+                pos.vertical == 0 -> dy * small * (1 - p)
+                else -> dy * (edge + view.height) * (1 - p)
+            }
+        } else {
+            view.translationX = 0f
+            view.translationY = 0f
+        }
+        val scale = OverlayMotion.scale(anim, p)
+        // Grow from the anchored corner / edge, like the overlay window.
+        view.pivotX = when (pos.horizontal) { -1 -> 0f; 1 -> view.width.toFloat(); else -> view.width / 2f }
+        view.pivotY = when (pos.vertical) { -1 -> 0f; 1 -> view.height.toFloat(); else -> view.height / 2f }
         view.scaleX = scale
         view.scaleY = scale
     }

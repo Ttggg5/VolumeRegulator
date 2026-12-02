@@ -54,6 +54,18 @@ class VolumeBarView @JvmOverloads constructor(
             invalidate()
         }
 
+    /**
+     * Transition scale of the whole bar (overlay "scale" animation). The view measures
+     * and draws itself this much smaller, so its window, and the blur, shrink with it.
+     */
+    var animScale: Float = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
     /** Fill fraction currently drawn (animated towards [target]). */
     private var shown = 0f
     private var target = 0f
@@ -209,17 +221,22 @@ class VolumeBarView @JvmOverloads constructor(
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             height = minOf(height, MeasureSpec.getSize(heightMeasureSpec))
         }
-        setMeasuredDimension(width, height)
+        setMeasuredDimension((width * animScale).roundToInt(), (height * animScale).roundToInt())
     }
 
     override fun onDraw(canvas: Canvas) {
         val m = margin
-        bounds.set(m, m, width - m, height - m)
+        val s = animScale.coerceAtLeast(0.01f)
+        canvas.save()
+        canvas.scale(s, s)
+        // Draw at full size; the canvas scale shrinks it into the animated bounds.
+        bounds.set(m, m, width / s - m, height / s - m)
         when (settings.style) {
             OverlaySettings.Style.CARD -> drawCard(canvas, bounds)
             OverlaySettings.Style.MINIMAL -> drawMinimal(canvas, bounds)
             OverlaySettings.Style.VERTICAL -> drawVertical(canvas, bounds)
         }
+        canvas.restore()
     }
 
     private fun percentText(): String = String.format(Locale.US, "%d%%", (shown * 100).roundToInt())

@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.ContextThemeWrapper
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
@@ -34,6 +35,8 @@ class VolumeOverlay(private val context: Context) {
     private var dialog: Dialog? = null
     private var settings = OverlaySettings()
     private var blurMethod = BlurMethod.NONE
+    private val background = GradientDrawable().apply { setColor(0x01000000) }
+    private var slideSize: Pair<Int, Int>? = null
 
     /** Transition progress: 0 = hidden, 1 = fully shown. */
     private var progress = 0f
@@ -59,7 +62,10 @@ class VolumeOverlay(private val context: Context) {
             applyProgress()
             animateTo(1f)
         } else {
-            if (changed || methodChanged) configureWindow(d)
+            if (changed || methodChanged) {
+            slideSize = null
+            configureWindow(d)
+        }
             bar.setValue(level, maxLevel, detail, animate = true)
             if (exiting) animateTo(1f)
         }
@@ -95,7 +101,9 @@ class VolumeOverlay(private val context: Context) {
         w.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                // Allow the window to start beyond the screen edge for the slide-in.
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         )
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -109,10 +117,7 @@ class VolumeOverlay(private val context: Context) {
     private fun configureWindow(d: Dialog) {
         val w = d.window ?: return
         // The background shape defines the blurred area and its rounded corners.
-        w.setBackgroundDrawable(GradientDrawable().apply {
-            cornerRadius = bar.cornerRadiusPx()
-            setColor(0x01000000)
-        })
+        w.setBackgroundDrawable(background)
         val horizontal = when (settings.position.horizontal) {
             -1 -> Gravity.START
             1 -> Gravity.END
@@ -144,6 +149,7 @@ class VolumeOverlay(private val context: Context) {
 
     private fun animateTo(end: Float) {
         exiting = end == 0f
+        slideSize = naturalSize()
         val duration = if (settings.animation == OverlaySettings.Animation.NONE) 0L
         else (settings.speed.durationMs * kotlin.math.abs(end - progress)).toLong()
         animator.start(
@@ -159,38 +165,54 @@ class VolumeOverlay(private val context: Context) {
         )
     }
 
-    /** Moves / fades / blurs the window according to [progress]. */
+    /** Moves / fades / scales / blurs the window according to [progress]. */
     private fun applyProgress() {
-        val w = dialog?.window ?: return
+        val d = dialog ?: return
+        val w = d.window ?: return
         val p = progress
         val anim = settings.animation
+
+        // Scale: the bar (and so the window and its blurred area) shrinks as a whole.
+        val scale = OverlayMotion.scale(anim, p)
+        bar.animScale = scale
+        background.cornerRadius = bar.cornerRadiusPx() * scale
+
         // Copy so the window sees a real change on every frame.
         val lp = WindowManager.LayoutParams().apply { copyFrom(w.attributes) }
         val edge = (EDGE_DP * density).toInt()
-        val pos = settings.position
-        var x = if (pos.horizontal == 0) 0 else edge
-        var y = if (pos.vertical == 0) 0 else edge
         if (anim == OverlaySettings.Animation.SLIDE) {
-            val offset = (SLIDE_DP * density * (1 - p)).toInt()
-            val (dx, dy) = pos.slideFrom
-            // For an edge-anchored axis the offset is measured inward from that edge;
-            // for a centred axis a positive value moves right / down.
-            if (dx != 0) x += if (pos.horizontal == 0) dx * offset else -offset
-            if (dy != 0) y += if (pos.vertical == 0) dy * offset else -offset
+            val (barW, barH) = slideSize ?: naturalSize().also { slideSize = it }
+            val (x, y) = OverlayMotion.slideOffset(settings.position, p, edge, barW, barH, (SLIDE_DP * density).toInt())
+            lp.x = x
+            lp.y = y
+        } else {
+            lp.x = if (settings.position.horizontal == 0) 0 else edge
+            lp.y = if (settings.position.vertical == 0) 0 else edge
         }
-        lp.x = x
-        lp.y = y
-        lp.alpha = if (anim == OverlaySettings.Animation.NONE) 1f else p
+        lp.alpha = OverlayMotion.alpha(anim, p)
         w.attributes = lp
-
-        val scale = if (anim == OverlaySettings.Animation.SCALE) 0.92f + 0.08f * p else 1f
-        bar.scaleX = scale
-        bar.scaleY = scale
 
         if (Build.VERSION.SDK_INT >= 31) {
             val radius = if (blurMethod == BlurMethod.SYSTEM) (settings.glass.radiusDp * density * p).toInt() else 0
             w.setBackgroundBlurRadius(radius)
         }
+        if (blurMethod == BlurMethod.SAMSUNG && anim == OverlaySettings.Animation.SCALE && d.isShowing) {
+            SamsungBlur.apply(w.decorView, (settings.glass.radiusDp * density).toInt(), background.cornerRadius)
+        }
+    }
+
+    /** Full-size bar dimensions (independent of the scale animation). */
+    private fun naturalSize(): Pair<Int, Int> {
+        val dm = context.resources.displayMetrics
+        val saved = bar.animScale
+        bar.animScale = 1f
+        bar.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST),
+        )
+        val size = bar.measuredWidth to bar.measuredHeight
+        bar.animScale = saved
+        return size
     }
 
     companion object {
