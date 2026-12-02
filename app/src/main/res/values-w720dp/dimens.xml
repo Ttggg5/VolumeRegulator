@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TVs and tablets -->
+    <dimen name="screen_padding_h">64dp</dimen>
+    <dimen name="screen_padding_v">32dp</dimen>
+    <dimen name="title_size">28sp</dimen>
+</resources>

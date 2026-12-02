@@ -3,6 +3,7 @@ package com.volumeregulator
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.media.AudioManager
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -14,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 class VolumeKeyService : AccessibilityService() {
     private lateinit var controller: VolumeController
     private var overlay: VolumeOverlay? = null
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
 
     override fun onServiceConnected() {
         controller = VolumeController.get(this)
@@ -22,6 +24,8 @@ class VolumeKeyService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (!::controller.isInitialized || !controller.enabled) return false
+        // Phones: leave calls, VoIP and ringing to the system (those use other streams).
+        if (audio.mode != AudioManager.MODE_NORMAL) return false
         val direction = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> 1
             KeyEvent.KEYCODE_VOLUME_DOWN -> -1

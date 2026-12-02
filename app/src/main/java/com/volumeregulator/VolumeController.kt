@@ -203,12 +203,30 @@ class VolumeController private constructor(context: Context) {
         // Order the two changes so the sound never jumps louder in between.
         if (out.systemIndex > current) {
             effects.setGain(out.gainDb)
-            audio.setStreamVolume(STREAM, out.systemIndex, 0)
+            val actual = setSystemIndex(out.systemIndex)
+            if (actual != out.systemIndex && compareSide == null) {
+                // The system refused to go louder (e.g. the headphone "safe volume" limit
+                // on phones). Stay at the index it allowed, without extra attenuation.
+                level = engine.levelForIndex(actual)
+                effects.setGain(0f)
+            }
         } else {
-            if (out.systemIndex != current) audio.setStreamVolume(STREAM, out.systemIndex, 0)
+            if (out.systemIndex != current) setSystemIndex(out.systemIndex)
             effects.setGain(out.gainDb)
         }
         notifyChanged()
+    }
+
+    /** Sets the system index and returns the index actually applied. */
+    private fun setSystemIndex(index: Int): Int {
+        audio.setStreamVolume(STREAM, index, 0)
+        var actual = audio.getStreamVolume(STREAM)
+        if (actual < index) {
+            // Retry with the system UI so a "safe volume" warning can be shown and confirmed.
+            audio.setStreamVolume(STREAM, index, AudioManager.FLAG_SHOW_UI)
+            actual = audio.getStreamVolume(STREAM)
+        }
+        return actual
     }
 
     private fun notifyChanged() = listeners.toList().forEach { it() }

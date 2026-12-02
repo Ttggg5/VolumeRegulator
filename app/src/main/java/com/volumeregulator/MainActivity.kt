@@ -2,6 +2,9 @@ package com.volumeregulator
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -32,6 +35,13 @@ class MainActivity : Activity() {
         toggleMode = findViewById(R.id.toggle_mode)
 
         findViewById<Button>(R.id.open_accessibility).setOnClickListener { openAccessibilitySettings() }
+        findViewById<Button>(R.id.open_app_info).setOnClickListener {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                )
+            }
+        }
         toggleEnabled.setOnClickListener { controller.enabled = !controller.enabled }
         toggleMode.setOnClickListener {
             controller.effectMode = when (controller.effectMode) {
@@ -88,9 +98,16 @@ class MainActivity : Activity() {
         val out = controller.currentOutput
         val effects = controller.effects
 
+        val serviceEnabled = VolumeKeyService.isEnabled(this)
+        // Android 13+ blocks accessibility for sideloaded apps until "restricted settings" is allowed.
+        val showRestricted = !serviceEnabled && Build.VERSION.SDK_INT >= 33 &&
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        findViewById<View>(R.id.restricted_hint).visibility = if (showRestricted) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.open_app_info).visibility = if (showRestricted) View.VISIBLE else View.GONE
+
         val lines = mutableListOf<String>()
         lines += getString(
-            if (VolumeKeyService.isEnabled(this)) R.string.status_accessibility_on
+            if (serviceEnabled) R.string.status_accessibility_on
             else R.string.status_accessibility_off
         )
         when (effects.mode) {

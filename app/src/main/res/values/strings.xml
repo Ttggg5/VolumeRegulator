@@ -16,7 +16,7 @@
     <string name="mode_sessions">衰減方式：個別 App 播放器（按此切換）</string>
     <string name="test_attenuation">測試：降低 20 dB 持續 2.5 秒</string>
     <string name="status_accessibility_on">✔ 音量鍵攔截服務：已啟用</string>
-    <string name="status_accessibility_off">✘ 音量鍵攔截服務：未啟用 —— 請到「設定 > 系統 > 無障礙」開啟「音量微調」</string>
+    <string name="status_accessibility_off">✘ 音量鍵攔截服務：未啟用 —— 請到「設定 > 無障礙」（電視在「設定 > 系統 > 無障礙」）開啟「音量微調」</string>
     <string name="status_global_ok">✔ 全域音效：已掛上</string>
     <string name="status_global_fail">✘ 全域音效：掛載失敗 %1$s</string>
     <string name="status_sessions">個別播放器 session 數：%1$d</string>
@@ -30,5 +30,7 @@
     <string name="status_step_measured">✔ 每格 dB 由系統回報：%1$.1f dB（「每格音量差」設定不會被使用）</string>
     <string name="output_bluetooth">藍牙絕對音量</string>
     <string name="output_other">此輸出裝置</string>
-    <string name="hint">使用方式：播放影片或音樂時按「測試」，若聲音明顯變小代表此方式有效；若沒變化，請切換衰減方式後再測一次。藍牙裝置請確認遙控器的音量鍵不是設定成直接控制電視或喇叭（設定 > 遙控器與配件）。另一種做法：在開發人員選項開啟「停用藍牙絕對音量」，由 Android 自己調整音量，系統就能回報每格的實際 dB，不必校準（耳機本身的音量請先調到適當的固定大小）。</string>
+    <string name="restricted_settings_hint">手機上若無障礙清單裡的「音量微調」是灰色、顯示「受限制的設定」：請按下方按鈕開啟 App 資訊，點右上角 ⋮ 選「允許受限制的設定」，再回到無障礙設定開啟。</string>
+    <string name="open_app_info">開啟 App 資訊</string>
+    <string name="hint">使用方式：播放影片或音樂時按「測試」，若聲音明顯變小代表此方式有效；若沒變化，請切換衰減方式後再測一次。手機在通話中時音量鍵會交給系統處理；螢幕關閉時按音量鍵也是由系統調整，App 會在下次按鍵時自動同步。電視請確認遙控器的音量鍵不是設定成直接控制電視或喇叭（設定 > 遙控器與配件）。另一種做法：在開發人員選項開啟「停用藍牙絕對音量」，由 Android 自己調整音量，系統就能回報每格的實際 dB，不必校準（耳機本身的音量請先調到適當的固定大小）。</string>
 </resources>
