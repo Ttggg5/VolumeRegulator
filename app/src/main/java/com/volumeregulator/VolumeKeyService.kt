@@ -3,6 +3,7 @@ package com.volumeregulator
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.provider.Settings
 import android.view.KeyEvent
@@ -24,22 +25,51 @@ class VolumeKeyService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (!::controller.isInitialized || !controller.enabled) return false
-        // Phones: leave calls, VoIP and ringing to the system (those use other streams).
-        if (audio.mode != AudioManager.MODE_NORMAL) return false
         val direction = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> 1
             KeyEvent.KEYCODE_VOLUME_DOWN -> -1
             else -> return false
         }
+        if (KeyPolicy.leaveToSystem(audio.mode, audio.isMusicActive)) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
-            // Holding the key speeds up after a short while.
-            val steps = if (event.repeatCount > 10) 2 else 1
-            controller.step(direction * steps)
-            val e = controller.engine
-            overlay?.show(controller.level, e.maxLevel, controller.currentOutput)
+            try {
+                // Holding the key speeds up after a short while.
+                val steps = if (event.repeatCount > 10) 2 else 1
+                controller.step(direction * steps)
+            } catch (e: Exception) {
+                // Never let an exception crash the service: Android would switch it off.
+                Diagnostics.record(this, "step", e)
+                return false
+            }
+            showOverlay()
         }
         // Consume both DOWN and UP so the system does not change the volume itself.
         return true
+    }
+
+    private fun showOverlay() {
+        try {
+            val shown = overlay?.show(controller.level, controller.engine.maxLevel, controller.currentOutput,
+                controller.engine.maxIndex) ?: false
+            if (!shown) showSystemUi()
+        } catch (e: Exception) {
+            Diagnostics.record(this, "overlay", e)
+            overlay?.removeNow()
+            showSystemUi()
+        }
+    }
+
+    /** Fallback so the user still sees the volume when our bar cannot be shown. */
+    private fun showSystemUi() {
+        runCatching {
+            audio.adjustStreamVolume(VolumeController.STREAM, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Fold / unfold, rotation, theme: rebuild the bar window on the next key press.
+        overlay?.removeNow()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit

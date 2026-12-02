@@ -15,22 +15,23 @@ object OverlayMotion {
     fun slideOffset(
         position: OverlaySettings.Position,
         p: Float,
-        edgePx: Int,
+        edgeX: Int,
+        edgeY: Int,
         barWidth: Int,
         barHeight: Int,
         smallPx: Int,
     ): Pair<Int, Int> {
-        var x = if (position.horizontal == 0) 0 else edgePx
-        var y = if (position.vertical == 0) 0 else edgePx
+        var x = if (position.horizontal == 0) 0 else edgeX
+        var y = if (position.vertical == 0) 0 else edgeY
         val rest = 1 - p
         val (dx, dy) = position.slideFrom
         if (dx != 0) {
             x = if (position.horizontal == 0) x + (dx * smallPx * rest).roundToInt()
-            else x - ((edgePx + barWidth) * rest).roundToInt()
+            else x - ((edgeX + barWidth) * rest).roundToInt()
         }
         if (dy != 0) {
             y = if (position.vertical == 0) y + (dy * smallPx * rest).roundToInt()
-            else y - ((edgePx + barHeight) * rest).roundToInt()
+            else y - ((edgeY + barHeight) * rest).roundToInt()
         }
         return x to y
     }

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Phones -->
-    <dimen name="screen_padding_h">20dp</dimen>
-    <dimen name="screen_padding_v">20dp</dimen>
-    <dimen name="title_size">24sp</dimen>
-    <dimen name="preview_height">220dp</dimen>
-</resources>

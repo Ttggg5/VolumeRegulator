@@ -80,7 +80,8 @@ import com.volumeregulator.OverlaySettings.Speed
 import com.volumeregulator.OverlaySettings.Style
 import com.volumeregulator.OverlaySettings.Theme
 import com.volumeregulator.PreviewPlayer
-import com.volumeregulator.VolumeBarView
+import com.volumeregulator.StyleNames
+import com.volumeregulator.ui.BarPreview
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -118,7 +119,7 @@ fun PhoneAppearanceScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Preview(
+            BarPreview(
                 settings = settings,
                 realBlur = blurMethod != BlurMethod.NONE,
                 onPlayer = { player = it },
@@ -130,7 +131,7 @@ fun PhoneAppearanceScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Section("樣式") { StylePicker(settings.style) { onChange(settings.copy(style = it, position = positionFor(it, settings.position))) } }
+                Section("樣式") { StylePicker(settings.style) { onChange(settings.copy(style = it, position = StyleNames.positionFor(settings.style, it, settings.position))) } }
                 Section("顏色") { ColorPicker(settings, hasSystemColors, onChange) }
                 Section("外觀") {
                     Label("明暗")
@@ -236,96 +237,7 @@ private fun BlurHelp(
     }
 }
 
-/** The vertical bar belongs at a side edge; horizontal styles leave the position alone. */
-private fun positionFor(style: Style, current: Position): Position = when {
-    style != Style.VERTICAL -> current
-    current.horizontal < 0 -> Position.LEFT
-    else -> Position.RIGHT
-}
 
-/**
- * Live preview over a colourful backdrop. When real blur is available, the backdrop
- * under the bar is drawn blurred, like the overlay window will look.
- */
-@Composable
-private fun Preview(
-    settings: OverlaySettings,
-    realBlur: Boolean,
-    onPlayer: (PreviewPlayer) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var barBounds by remember { mutableStateOf(Rect.Zero) }
-    var cornerPx by remember { mutableStateOf(0f) }
-    val blurOn = realBlur && settings.glass != Glass.OFF
-    val blurRadius = with(LocalDensity.current) { (settings.glass.radiusDp / 2).dp }
-
-    Box(modifier.clip(RoundedCornerShape(24.dp))) {
-        Backdrop(Modifier.fillMaxSize())
-        if (blurOn && barBounds != Rect.Zero) {
-            Backdrop(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        val path = Path().apply {
-                            addRoundRect(
-                                androidx.compose.ui.geometry.RoundRect(barBounds, CornerRadius(cornerPx, cornerPx))
-                            )
-                        }
-                        clipPath(path) { this@drawWithContent.drawContent() }
-                    }
-                    .blur(blurRadius),
-            )
-        }
-        val context = LocalContext.current
-        AndroidView(
-            factory = {
-                VolumeBarView(context).also { view ->
-                    view.inWindow = true
-                    onPlayer(PreviewPlayer(view).also { it.reset() })
-                }
-            },
-            update = { view ->
-                view.settings = settings
-                view.realBlur = blurOn
-                cornerPx = view.cornerRadiusPx()
-            },
-            modifier = Modifier
-                .align(alignmentOf(settings.position))
-                .padding(16.dp)
-                .onGloballyPositioned { barBounds = it.boundsInParent() },
-        )
-    }
-}
-
-/** Stand-in for video content: gradient with soft colour blobs (so blur is visible). */
-@Composable
-private fun Backdrop(modifier: Modifier) {
-    Canvas(modifier) {
-        drawRect(Brush.linearGradient(listOf(Color(0xFF3A2A5D), Color(0xFF15324F), Color(0xFF0E3B33))))
-        drawCircle(Color(0xFFFF7A59), radius = size.minDimension * 0.28f, center = Offset(size.width * 0.78f, size.height * 0.28f))
-        drawCircle(Color(0xFF4FC3F7), radius = size.minDimension * 0.22f, center = Offset(size.width * 0.2f, size.height * 0.75f))
-        drawCircle(Color(0xFFFFD54F), radius = size.minDimension * 0.12f, center = Offset(size.width * 0.5f, size.height * 0.45f))
-        for (i in 0 until 6) {
-            drawRect(
-                Color.White.copy(alpha = 0.10f),
-                topLeft = Offset(size.width * (0.08f + i * 0.15f), size.height * 0.08f),
-                size = Size(size.width * 0.1f, size.height * 0.04f),
-            )
-        }
-    }
-}
-
-private fun alignmentOf(p: Position): Alignment = when (p) {
-    Position.TOP_LEFT -> Alignment.TopStart
-    Position.TOP_CENTER -> Alignment.TopCenter
-    Position.TOP_RIGHT -> Alignment.TopEnd
-    Position.LEFT -> Alignment.CenterStart
-    Position.CENTER -> Alignment.Center
-    Position.RIGHT -> Alignment.CenterEnd
-    Position.BOTTOM_LEFT -> Alignment.BottomStart
-    Position.BOTTOM_CENTER -> Alignment.BottomCenter
-    Position.BOTTOM_RIGHT -> Alignment.BottomEnd
-}
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
@@ -379,12 +291,13 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @Composable
 private fun StylePicker(selected: Style, onSelect: (Style) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Style.CARD to "圓角卡片", Style.MINIMAL to "簡約細條", Style.VERTICAL to "垂直條").forEach { (style, label) ->
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(Style.entries.size) { i ->
+            val style = Style.entries[i]
             val isSelected = style == selected
             OutlinedCard(
                 onClick = { onSelect(style) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.width(108.dp),
                 border = BorderStroke(
                     if (isSelected) 2.dp else 1.dp,
                     if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -393,7 +306,7 @@ private fun StylePicker(selected: Style, onSelect: (Style) -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     StyleThumb(style, Modifier.height(56.dp).fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
-                    Text(label, style = MaterialTheme.typography.labelLarge)
+                    Text(StyleNames.of(style), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
         }
@@ -406,24 +319,22 @@ private fun StyleThumb(style: Style, modifier: Modifier) {
     val bg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
     val accent = MaterialTheme.colorScheme.primary
+    val onSurface = MaterialTheme.colorScheme.onSurface
     Canvas(modifier) {
         val cx = size.width / 2
         val cy = size.height / 2
+        fun bar(left: Float, width: Float, fill: Float, h: Float, y: Float = cy, color: Color = track) {
+            drawRoundRect(color, Offset(left, y - h / 2), Size(width, h), CornerRadius(h / 2))
+            drawRoundRect(accent, Offset(left, y - h / 2), Size(width * fill, h), CornerRadius(h / 2))
+        }
         when (style) {
             Style.CARD -> {
                 val w = size.width * 0.9f
                 val h = size.height * 0.42f
                 drawRoundRect(bg, Offset(cx - w / 2, cy - h / 2), Size(w, h), CornerRadius(h / 2.5f))
-                val tl = Offset(cx - w / 2 + w * 0.12f, cy - 2.dp.toPx())
-                drawRoundRect(track, tl, Size(w * 0.76f, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
-                drawRoundRect(accent, tl, Size(w * 0.45f, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
+                bar(cx - w / 2 + w * 0.12f, w * 0.76f, 0.6f, 4.dp.toPx())
             }
-            Style.MINIMAL -> {
-                val w = size.width * 0.9f
-                val tl = Offset(cx - w / 2, cy - 1.5.dp.toPx())
-                drawRoundRect(track, tl, Size(w, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
-                drawRoundRect(accent, tl, Size(w * 0.55f, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
-            }
+            Style.MINIMAL -> bar(size.width * 0.05f, size.width * 0.9f, 0.55f, 3.dp.toPx())
             Style.VERTICAL -> {
                 val w = size.height * 0.36f
                 val h = size.height
@@ -433,6 +344,42 @@ private fun StyleThumb(style: Style, modifier: Modifier) {
                 val bottom = h * 0.85f
                 drawRoundRect(track, Offset(cx - tw / 2, top), Size(tw, bottom - top), CornerRadius(tw / 2))
                 drawRoundRect(accent, Offset(cx - tw / 2, top + (bottom - top) * 0.4f), Size(tw, (bottom - top) * 0.6f), CornerRadius(tw / 2))
+            }
+            Style.SEGMENTED -> {
+                val w = size.width * 0.9f
+                val h = size.height * 0.42f
+                drawRoundRect(bg, Offset(cx - w / 2, cy - h / 2), Size(w, h), CornerRadius(h / 2.5f))
+                val n = 6
+                val gap = 2.dp.toPx()
+                val left = cx - w / 2 + w * 0.1f
+                val segW = (w * 0.8f - gap * (n - 1)) / n
+                for (i in 0 until n) {
+                    val c = if (i < 4) accent else track
+                    drawRoundRect(c, Offset(left + i * (segW + gap), cy - 3.dp.toPx()), Size(segW, 6.dp.toPx()), CornerRadius(2.dp.toPx()))
+                }
+            }
+            Style.RING -> {
+                val side = size.height
+                drawRoundRect(bg, Offset(cx - side / 2, 0f), Size(side, side), CornerRadius(side / 4))
+                val r = side * 0.3f
+                val stroke = Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(track, r, Offset(cx, cy), style = stroke)
+                drawArc(accent, -90f, 230f, false, Offset(cx - r, cy - r), Size(2 * r, 2 * r), style = stroke)
+            }
+            Style.ISLAND -> {
+                val w = size.width * 0.8f
+                val h = size.height * 0.34f
+                drawRoundRect(Color.Black, Offset(cx - w / 2, cy - h / 2), Size(w, h), CornerRadius(h / 2))
+                bar(cx - w / 2 + w * 0.18f, w * 0.64f, 0.5f, 3.dp.toPx(), color = Color.White.copy(alpha = 0.3f))
+            }
+            Style.BIG_NUMBER -> {
+                val w = size.width * 0.8f
+                val h = size.height
+                drawRoundRect(bg, Offset(cx - w / 2, 0f), Size(w, h), CornerRadius(h / 4))
+                val l = cx - w / 2 + w * 0.12f
+                drawRoundRect(onSurface, Offset(l, h * 0.18f), Size(w * 0.18f, h * 0.38f), CornerRadius(3.dp.toPx()))
+                drawRoundRect(onSurface, Offset(l + w * 0.22f, h * 0.18f), Size(w * 0.18f, h * 0.38f), CornerRadius(3.dp.toPx()))
+                bar(l, w * 0.76f, 0.57f, 3.dp.toPx(), y = h * 0.75f)
             }
         }
     }

@@ -53,7 +53,7 @@ class OverlaySettingsTest {
     @Test
     fun cyclesThroughEnums() {
         assertEquals(OverlaySettings.Style.MINIMAL, OverlaySettings.next(OverlaySettings.Style.CARD))
-        assertEquals(OverlaySettings.Style.CARD, OverlaySettings.next(OverlaySettings.Style.VERTICAL))
+        assertEquals(OverlaySettings.Style.CARD, OverlaySettings.next(OverlaySettings.Style.BIG_NUMBER))
     }
 
     @Test

@@ -23,7 +23,7 @@ data class OverlaySettings(
     val animation: Animation = Animation.SLIDE,
     val speed: Speed = Speed.NORMAL,
 ) {
-    enum class Style { CARD, MINIMAL, VERTICAL }
+    enum class Style { CARD, MINIMAL, VERTICAL, SEGMENTED, RING, ISLAND, BIG_NUMBER }
 
     enum class Animation { SLIDE, FADE, SCALE, NONE }
 

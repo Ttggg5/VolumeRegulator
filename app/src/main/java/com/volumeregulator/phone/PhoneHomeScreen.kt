@@ -53,12 +53,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.volumeregulator.GlobalEffects
 import com.volumeregulator.VolumeController
+import com.volumeregulator.update.UpdateManager
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneHomeScreen(state: HomeState, actions: HomeActions) {
+fun PhoneHomeScreen(
+    state: HomeState,
+    actions: HomeActions,
+    update: UpdateManager.State = UpdateManager.State.Idle,
+    updates: UpdateActions? = null,
+    version: String = "",
+    lastError: String? = null,
+) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var calibrating by remember { mutableStateOf(false) }
 
@@ -87,11 +95,17 @@ fun PhoneHomeScreen(state: HomeState, actions: HomeActions) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (updates != null && update is UpdateManager.State.Available ||
+                update is UpdateManager.State.Downloading || update is UpdateManager.State.Installing
+            ) {
+                item { UpdateCard(update, updates) }
+            }
             if (!state.serviceEnabled) item { SetupCard(state, actions) }
             item { VolumeCard(state, actions) }
             item { FineTuneCard(state, actions, onCalibrate = { calibrating = true }) }
             item { EffectCard(state, actions) }
             item { AppearanceRow(actions) }
+            if (updates != null) item { AboutCard(update, updates, version, lastError) }
             item {
                 Text(
                     "通話時音量鍵交給系統處理；螢幕關閉時由系統調整，下次按鍵會自動同步。",
@@ -322,6 +336,72 @@ private fun AppearanceRow(actions: HomeActions) {
                 )
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+    }
+}
+
+/** Callbacks for update / diagnostics cards. */
+interface UpdateActions {
+    fun check()
+    fun install()
+    fun skip()
+    fun clearError()
+}
+
+@Composable
+private fun UpdateCard(update: UpdateManager.State, updates: UpdateActions?) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (update) {
+                is UpdateManager.State.Available -> {
+                    Text("有新版本 v${update.release.version}", style = MaterialTheme.typography.titleMedium)
+                    if (update.release.notes.isNotBlank()) {
+                        Text(update.release.notes.take(400), style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Button(onClick = { updates?.install() }) { Text("更新") }
+                        TextButton(onClick = { updates?.skip() }) { Text("略過此版本") }
+                    }
+                }
+                is UpdateManager.State.Downloading -> {
+                    Text("正在下載 v${update.release.version}", style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { update.progress }, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is UpdateManager.State.Installing -> {
+                    Text("正在安裝 v${update.release.version}", style = MaterialTheme.typography.titleMedium)
+                    Text("請在系統畫面按「更新」確認。", style = MaterialTheme.typography.bodySmall)
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutCard(update: UpdateManager.State, updates: UpdateActions, version: String, lastError: String?) {
+    Card {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("更新與診斷", style = MaterialTheme.typography.titleMedium)
+            LabeledValue("目前版本", "v$version")
+            Text(
+                when (update) {
+                    UpdateManager.State.Checking -> "檢查中…"
+                    UpdateManager.State.UpToDate -> "已是最新版本"
+                    is UpdateManager.State.Failed -> update.message
+                    is UpdateManager.State.Available -> "有新版本 v${update.release.version}"
+                    else -> "會自動檢查 GitHub 上的新版本"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = updates::check, enabled = update !is UpdateManager.State.Checking) { Text("檢查更新") }
+            if (lastError != null) {
+                Text("最近的錯誤", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Text(lastError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = updates::clearError) { Text("清除") }
+            }
         }
     }
 }

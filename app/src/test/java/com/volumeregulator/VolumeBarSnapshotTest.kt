@@ -39,5 +39,13 @@ class VolumeBarSnapshotTest {
     @Test fun vertical() = snap(OverlaySettings(style = OverlaySettings.Style.VERTICAL, colorIndex = 6), 55)
     @Test fun cardGlassLight() = snap(OverlaySettings(theme = OverlaySettings.Theme.LIGHT, useSystemColor = false), 44)
     @Test fun cardGlassDarkOff() = snap(OverlaySettings(glass = OverlaySettings.Glass.OFF, useSystemColor = false), 44)
+    @Test fun segmented() = snap(OverlaySettings(style = OverlaySettings.Style.SEGMENTED, useSystemColor = false), 44)
+    @Test fun segmentedLightDetail() = snap(OverlaySettings(style = OverlaySettings.Style.SEGMENTED, theme = OverlaySettings.Theme.LIGHT, showDetail = true, useSystemColor = false, colorIndex = 2), 23)
+    @Test fun ring() = snap(OverlaySettings(style = OverlaySettings.Style.RING, useSystemColor = false), 44)
+    @Test fun ringDetailLight() = snap(OverlaySettings(style = OverlaySettings.Style.RING, theme = OverlaySettings.Theme.LIGHT, showDetail = true, useSystemColor = false, colorIndex = 5), 60)
+    @Test fun island() = snap(OverlaySettings(style = OverlaySettings.Style.ISLAND, useSystemColor = false), 44)
+    @Test fun islandDetail() = snap(OverlaySettings(style = OverlaySettings.Style.ISLAND, showDetail = true, useSystemColor = false, colorIndex = 3), 70)
+    @Test fun bigNumber() = snap(OverlaySettings(style = OverlaySettings.Style.BIG_NUMBER, useSystemColor = false), 44)
+    @Test fun bigNumberDetailLight() = snap(OverlaySettings(style = OverlaySettings.Style.BIG_NUMBER, theme = OverlaySettings.Theme.LIGHT, showDetail = true, useSystemColor = false, colorIndex = 1), 9)
     @Test fun verticalTransparent() = snap(OverlaySettings(style = OverlaySettings.Style.VERTICAL, backgroundAlpha = 30), 20)
 }

@@ -25,8 +25,10 @@ import com.volumeregulator.phone.HomeState
 import com.volumeregulator.phone.PhoneAppearanceScreen
 import com.volumeregulator.phone.PhoneHomeScreen
 import com.volumeregulator.phone.PhoneTheme
+import com.volumeregulator.phone.UpdateActions
+import com.volumeregulator.update.UpdateManager
 
-/** Phone UI (Material 3, Compose). The TV keeps using [MainActivity]. */
+/** Phone UI (Material 3, Compose). TVs use [TvActivity]. */
 class PhoneActivity : ComponentActivity() {
     private lateinit var controller: VolumeController
     private lateinit var store: OverlaySettingsStore
@@ -58,6 +60,23 @@ class PhoneActivity : ComponentActivity() {
         override fun openAppearance() { appearanceOpen = true }
     }
     private var appearanceOpen by mutableStateOf(false)
+    private var updateState by mutableStateOf<UpdateManager.State>(UpdateManager.State.Idle)
+    private var lastError by mutableStateOf<String?>(null)
+    private val updateListener: (UpdateManager.State) -> Unit = { updateState = it }
+
+    private val updateActions = object : UpdateActions {
+        override fun check() = UpdateManager.check(this@PhoneActivity)
+        override fun install() {
+            (UpdateManager.state as? UpdateManager.State.Available)?.let { UpdateManager.install(this@PhoneActivity, it.release) }
+        }
+        override fun skip() {
+            (UpdateManager.state as? UpdateManager.State.Available)?.let { UpdateManager.skip(this@PhoneActivity, it.release) }
+        }
+        override fun clearError() {
+            Diagnostics.clear(this@PhoneActivity)
+            lastError = null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -66,6 +85,7 @@ class PhoneActivity : ComponentActivity() {
         store = OverlaySettingsStore(this)
         overlaySettings = store.load()
         appearanceOpen = savedInstanceState?.getBoolean(KEY_APPEARANCE) ?: false
+        UpdateManager.maybeCheck(this)
 
         setContent {
             PhoneTheme {
@@ -92,7 +112,11 @@ class PhoneActivity : ComponentActivity() {
                             onBack = { appearanceOpen = false },
                         )
                     } else {
-                        PhoneHomeScreen(homeState, actions)
+                        PhoneHomeScreen(
+                            homeState, actions,
+                            update = updateState, updates = updateActions,
+                            version = UpdateManager.currentVersion, lastError = lastError,
+                        )
                     }
                 }
             }
@@ -107,6 +131,8 @@ class PhoneActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         controller.addListener(listener)
+        UpdateManager.addListener(updateListener)
+        lastError = Diagnostics.lastError(this)
         controller.syncWithSystem()
         blurStatus = GlassSupport.status(this)
         unlistenBlur = GlassSupport.listen(this) { blurStatus = GlassSupport.status(this) }
@@ -116,6 +142,7 @@ class PhoneActivity : ComponentActivity() {
     override fun onPause() {
         controller.endCompare()
         controller.removeListener(listener)
+        UpdateManager.removeListener(updateListener)
         unlistenBlur()
         unlistenBlur = {}
         super.onPause()

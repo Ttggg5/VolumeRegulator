@@ -17,6 +17,8 @@ android {
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?)
             ?: project.property("appVersionName") as String
+        // GitHub repository whose releases are offered as in-app updates.
+        buildConfigField("String", "UPDATE_REPO", "\"Ttggg5/VolumeRegulator\"")
     }
 
     // Release signing comes from environment variables (set by CI from repo secrets).
@@ -52,6 +54,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -63,6 +66,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.tv:tv-material:1.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // real org.json for JVM unit tests
 }

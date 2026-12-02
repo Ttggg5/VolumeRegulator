@@ -70,6 +70,8 @@ class VolumeBarView @JvmOverloads constructor(
     private var shown = 0f
     private var target = 0f
     private var detail: String = ""
+    /** Number of system volume steps (segmented style). */
+    private var systemSteps = 15
     private val animator = FrameAnimator()
 
     private val density = resources.displayMetrics.density
@@ -99,6 +101,14 @@ class VolumeBarView @JvmOverloads constructor(
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var light = false
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val islandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    private val bigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
 
     init {
         // Software layer so shadows and the glow blur render.
@@ -110,8 +120,9 @@ class VolumeBarView @JvmOverloads constructor(
      * Shows [level] of [maxLevel]. [detailText] is the optional second line
      * (system step and extra attenuation).
      */
-    fun setValue(level: Int, maxLevel: Int, detailText: String, animate: Boolean = true) {
+    fun setValue(level: Int, maxLevel: Int, detailText: String, segments: Int = 0, animate: Boolean = true) {
         detail = detailText
+        if (segments > 0) systemSteps = segments
         val newTarget = if (maxLevel <= 0) 0f else (level.toFloat() / maxLevel).coerceIn(0f, 1f)
         target = newTarget
         animator.cancel()
@@ -182,6 +193,10 @@ class VolumeBarView @JvmOverloads constructor(
         OverlaySettings.Style.CARD -> dp(22f)
         OverlaySettings.Style.MINIMAL -> if (settings.showDetail) dp(18f) else dp(16f)
         OverlaySettings.Style.VERTICAL -> dp(30f)
+        OverlaySettings.Style.SEGMENTED -> dp(22f)
+        OverlaySettings.Style.RING -> dp(32f)
+        OverlaySettings.Style.ISLAND -> dp(24f)
+        OverlaySettings.Style.BIG_NUMBER -> dp(26f)
     }
 
     /** Draws the background shape, plus the glass border and highlight when enabled. */
@@ -211,6 +226,14 @@ class VolumeBarView @JvmOverloads constructor(
                 dp(260f) to dp(if (s.showDetail) 52f else 32f)
             OverlaySettings.Style.VERTICAL ->
                 dp(60f) to dp(240f)
+            OverlaySettings.Style.SEGMENTED ->
+                dp(340f) to dp(if (s.showDetail) 76f else 60f)
+            OverlaySettings.Style.RING ->
+                dp(136f) to dp(if (s.showDetail) 160f else 136f)
+            OverlaySettings.Style.ISLAND ->
+                dp(280f) to dp(if (s.showDetail) 64f else 48f)
+            OverlaySettings.Style.BIG_NUMBER ->
+                dp(240f) to dp(if (s.showDetail) 136f else 118f)
         }
         // Shrink (the track gets shorter) rather than overflow narrow phone screens.
         var width = (w + 2 * margin).roundToInt()
@@ -235,6 +258,10 @@ class VolumeBarView @JvmOverloads constructor(
             OverlaySettings.Style.CARD -> drawCard(canvas, bounds)
             OverlaySettings.Style.MINIMAL -> drawMinimal(canvas, bounds)
             OverlaySettings.Style.VERTICAL -> drawVertical(canvas, bounds)
+            OverlaySettings.Style.SEGMENTED -> drawSegmented(canvas, bounds)
+            OverlaySettings.Style.RING -> drawRing(canvas, bounds)
+            OverlaySettings.Style.ISLAND -> drawIsland(canvas, bounds)
+            OverlaySettings.Style.BIG_NUMBER -> drawBigNumber(canvas, bounds)
         }
         canvas.restore()
     }
@@ -326,6 +353,148 @@ class VolumeBarView @JvmOverloads constructor(
             val fillTop = bottom - (bottom - top) * shown
             rect.set(cx - w / 2, minOf(fillTop, bottom - w), cx + w / 2, bottom)
             canvas.drawRoundRect(rect, w / 2, w / 2, fillPaint)
+        }
+    }
+
+    /** One segment per system step; the current step fills by fine steps. */
+    private fun drawSegmented(canvas: Canvas, box: RectF) {
+        val s = settings
+        drawBackground(canvas, box, cornerRadiusPx())
+        val padH = dp(20f)
+        val cy = if (s.showDetail) box.top + dp(30f) else box.centerY()
+        var left = box.left + padH
+        var right = box.right - padH
+        if (s.showIcon) {
+            val size = dp(24f)
+            drawSpeaker(canvas, left, cy - size / 2, size)
+            left += size + dp(14f)
+        }
+        if (s.showPercent) {
+            textPaint.textSize = sp(16f)
+            textPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(percentText(), right, baseline(textPaint, cy), textPaint)
+            right -= textPaint.measureText("100%") + dp(14f)
+        }
+        val count = SegmentMath.count(systemSteps)
+        val gap = dp(3f)
+        val h = dp(12f)
+        val segW = ((right - left) - gap * (count - 1)) / count
+        if (segW > 0) {
+            val fills = SegmentMath.fills(shown, count)
+            val r = dp(3f)
+            for (i in 0 until count) {
+                val x = left + i * (segW + gap)
+                rect.set(x, cy - h / 2, x + segW, cy + h / 2)
+                canvas.drawRoundRect(rect, r, r, trackPaint)
+                val f = fills[i]
+                if (f > 0f) {
+                    rect.set(x, cy - h / 2, x + segW * f, cy + h / 2)
+                    canvas.drawRoundRect(rect, r, r, fillPaint)
+                }
+            }
+        }
+        if (s.showDetail && detail.isNotEmpty()) {
+            detailPaint.textSize = sp(12f)
+            detailPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(detail, left, box.bottom - dp(14f), detailPaint)
+        }
+    }
+
+    /** Progress ring with the icon and percentage inside. */
+    private fun drawRing(canvas: Canvas, box: RectF) {
+        val s = settings
+        drawBackground(canvas, box, cornerRadiusPx())
+        val cx = box.centerX()
+        val cy = box.top + dp(68f)
+        val radius = dp(44f)
+        ringPaint.strokeWidth = dp(8f)
+        ringPaint.color = trackPaint.color
+        rect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        canvas.drawArc(rect, 0f, 360f, false, ringPaint)
+        if (shown > 0f) {
+            ringPaint.color = fillPaint.color
+            canvas.drawArc(rect, -90f, 360f * shown, false, ringPaint)
+        }
+        val both = s.showIcon && s.showPercent
+        if (s.showIcon) {
+            val size = dp(if (both) 20f else 30f)
+            drawSpeaker(canvas, cx - size / 2, if (both) cy - size - dp(1f) else cy - size / 2, size)
+        }
+        if (s.showPercent) {
+            textPaint.textSize = sp(if (both) 15f else 20f)
+            textPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(percentText(), cx, baseline(textPaint, if (both) cy + dp(12f) else cy), textPaint)
+        }
+        if (s.showDetail && detail.isNotEmpty()) {
+            detailPaint.textSize = sp(10f)
+            detailPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(detail, cx, box.bottom - dp(12f), detailPaint)
+        }
+    }
+
+    /** Black capsule (like a camera island), independent of the light / dark theme. */
+    private fun drawIsland(canvas: Canvas, box: RectF) {
+        val s = settings
+        val r = cornerRadiusPx()
+        islandPaint.alpha = (maxOf(settings.backgroundAlpha, 90) / 100f * 255).roundToInt()
+        canvas.drawRoundRect(box, r, r, islandPaint)
+        val cy = if (s.showDetail) box.top + dp(24f) else box.centerY()
+        var left = box.left + dp(18f)
+        var right = box.right - dp(18f)
+        // Island content is always light on black.
+        val saved = intArrayOf(iconPaint.color, iconStroke.color, textPaint.color, trackPaint.color, detailPaint.color)
+        iconPaint.color = Color.WHITE; iconStroke.color = Color.WHITE; textPaint.color = Color.WHITE
+        trackPaint.color = Color.argb(0x40, 0xFF, 0xFF, 0xFF)
+        detailPaint.color = Color.argb(0xB3, 0xFF, 0xFF, 0xFF)
+        if (s.showIcon) {
+            val size = dp(20f)
+            drawSpeaker(canvas, left, cy - size / 2, size)
+            left += size + dp(12f)
+        }
+        if (s.showPercent) {
+            textPaint.textSize = sp(14f)
+            textPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(percentText(), right, baseline(textPaint, cy), textPaint)
+            right -= textPaint.measureText("100%") + dp(12f)
+        }
+        drawHorizontalTrack(canvas, left, right, cy, dp(5f), glow = false)
+        if (s.showDetail && detail.isNotEmpty()) {
+            detailPaint.textSize = sp(11f)
+            detailPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(detail, left, box.bottom - dp(12f), detailPaint)
+        }
+        iconPaint.color = saved[0]; iconStroke.color = saved[1]; textPaint.color = saved[2]
+        trackPaint.color = saved[3]; detailPaint.color = saved[4]
+    }
+
+    /** Large percentage with a thin bar: readable from the sofa. */
+    private fun drawBigNumber(canvas: Canvas, box: RectF) {
+        val s = settings
+        drawBackground(canvas, box, cornerRadiusPx())
+        val pad = dp(22f)
+        val left = box.left + pad
+        val right = box.right - pad
+        val numberBaseline = box.top + dp(68f)
+        if (s.showPercent) {
+            bigPaint.textSize = sp(52f)
+            bigPaint.color = textPaint.color
+            bigPaint.textAlign = Paint.Align.LEFT
+            val number = (shown * 100).roundToInt().toString()
+            canvas.drawText(number, left, numberBaseline, bigPaint)
+            textPaint.textSize = sp(20f)
+            textPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText("%", left + bigPaint.measureText(number) + dp(4f), numberBaseline, textPaint)
+        }
+        if (s.showIcon) {
+            val size = dp(28f)
+            drawSpeaker(canvas, right - size, box.top + dp(24f), size)
+        }
+        val trackY = box.top + dp(92f)
+        drawHorizontalTrack(canvas, left, right, trackY, dp(6f), glow = false)
+        if (s.showDetail && detail.isNotEmpty()) {
+            detailPaint.textSize = sp(12f)
+            detailPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(detail, left, box.bottom - dp(14f), detailPaint)
         }
     }
 

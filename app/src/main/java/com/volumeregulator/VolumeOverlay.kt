@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -43,7 +44,11 @@ class VolumeOverlay(private val context: Context) {
     private val animator = FrameAnimator()
     private var exiting = false
 
-    fun show(level: Int, maxLevel: Int, output: VolumeEngine.Output) {
+    /**
+     * Shows or updates the bar. [segments] is the number of system steps (for the
+     * segmented style). Returns false if the window could not be shown.
+     */
+    fun show(level: Int, maxLevel: Int, output: VolumeEngine.Output, segments: Int = 0): Boolean {
         val newSettings = store.load()
         val changed = newSettings != settings
         settings = newSettings
@@ -54,23 +59,31 @@ class VolumeOverlay(private val context: Context) {
         bar.realBlur = method != BlurMethod.NONE
         val detail = detailText(context, output)
 
+        // The system can remove the window behind our back (fold / unfold, display
+        // changes). Never keep updating a window that is no longer on screen.
+        val current = dialog
+        if (current != null && !(current.isShowing && current.window?.decorView?.isAttachedToWindow == true)) {
+            removeNow()
+        }
+
         val d = dialog
         if (d == null) {
-            bar.setValue(level, maxLevel, detail, animate = false)
-            if (!createWindow()) return
+            bar.setValue(level, maxLevel, detail, segments, animate = false)
+            if (!createWindow()) return false
             progress = 0f
             applyProgress()
             animateTo(1f)
         } else {
             if (changed || methodChanged) {
-            slideSize = null
-            configureWindow(d)
-        }
-            bar.setValue(level, maxLevel, detail, animate = true)
+                slideSize = null
+                configureWindow(d)
+            }
+            bar.setValue(level, maxLevel, detail, segments, animate = true)
             if (exiting) animateTo(1f)
         }
         handler.removeCallbacks(hideRunnable)
         handler.postDelayed(hideRunnable, settings.durationMs.toLong())
+        return true
     }
 
     /** Plays the exit transition, then closes the window. */
@@ -108,7 +121,10 @@ class VolumeOverlay(private val context: Context) {
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         configureWindow(d)
-        val shown = runCatching { d.show() }.onSuccess { dialog = d }.isSuccess
+        val shown = runCatching { d.show() }
+            .onSuccess { dialog = d }
+            .onFailure { Diagnostics.record(context, "overlay window", it) }
+            .isSuccess
         if (shown) applySamsungBlur(d)
         return shown
     }
@@ -179,16 +195,16 @@ class VolumeOverlay(private val context: Context) {
 
         // Copy so the window sees a real change on every frame.
         val lp = WindowManager.LayoutParams().apply { copyFrom(w.attributes) }
-        val edge = (EDGE_DP * density).toInt()
-        if (anim == OverlaySettings.Animation.SLIDE) {
-            val (barW, barH) = slideSize ?: naturalSize().also { slideSize = it }
-            val (x, y) = OverlayMotion.slideOffset(settings.position, p, edge, barW, barH, (SLIDE_DP * density).toInt())
-            lp.x = x
-            lp.y = y
-        } else {
-            lp.x = if (settings.position.horizontal == 0) 0 else edge
-            lp.y = if (settings.position.vertical == 0) 0 else edge
-        }
+        val (edgeX, edgeY) = edges()
+        val (barW, barH) = if (anim == OverlaySettings.Animation.SLIDE) {
+            slideSize ?: naturalSize().also { slideSize = it }
+        } else 0 to 0
+        val (x, y) = OverlayMotion.slideOffset(
+            settings.position, if (anim == OverlaySettings.Animation.SLIDE) p else 1f,
+            edgeX, edgeY, barW, barH, (SLIDE_DP * density).toInt(),
+        )
+        lp.x = x
+        lp.y = y
         lp.alpha = OverlayMotion.alpha(anim, p)
         w.attributes = lp
 
@@ -199,6 +215,36 @@ class VolumeOverlay(private val context: Context) {
         if (blurMethod == BlurMethod.SAMSUNG && anim == OverlaySettings.Animation.SCALE && d.isShowing) {
             SamsungBlur.apply(w.decorView, (settings.glass.radiusDp * density).toInt(), background.cornerRadius)
         }
+    }
+
+    /**
+     * Distance from the anchored screen edges: a margin plus the status bar,
+     * navigation bar and display cutout on that side, so the bar never covers them.
+     */
+    private fun edges(): Pair<Int, Int> {
+        val margin = (EDGE_DP * density).toInt()
+        val insets = systemInsets()
+        val pos = settings.position
+        val x = margin + when (pos.horizontal) { -1 -> insets[0]; 1 -> insets[2]; else -> 0 }
+        val y = margin + when (pos.vertical) { -1 -> insets[1]; 1 -> insets[3]; else -> 0 }
+        return x to y
+    }
+
+    /** Left, top, right, bottom system bar + cutout insets in pixels. */
+    @Suppress("DiscouragedApi", "InternalInsetResource")
+    private fun systemInsets(): IntArray {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val i = windowManager.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            return intArrayOf(i.left, i.top, i.right, i.bottom)
+        }
+        val res = context.resources
+        fun dimen(name: String): Int {
+            val id = res.getIdentifier(name, "dimen", "android")
+            return if (id != 0) res.getDimensionPixelSize(id) else 0
+        }
+        return intArrayOf(0, dimen("status_bar_height"), 0, dimen("navigation_bar_height"))
     }
 
     /** Full-size bar dimensions (independent of the scale animation). */

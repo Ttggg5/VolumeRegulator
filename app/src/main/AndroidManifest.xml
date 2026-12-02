@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- In-app updates from GitHub Releases (installed only after the user confirms). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -14,10 +17,11 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <!-- TV UI (D-pad, plain views). -->
+        <!-- TV UI (Compose for TV, remote / D-pad). -->
         <activity
-            android:name=".MainActivity"
-            android:exported="true">
+            android:name=".TvActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
@@ -35,10 +39,13 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".OverlaySettingsActivity"
-            android:exported="false"
-            android:label="@string/overlay_title" />
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.volumeregulator.INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".VolumeKeyService"
