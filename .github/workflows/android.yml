@@ -28,7 +28,12 @@ jobs:
 
   release:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # Runs for: v* tags, manual runs, and pushes to the default branch
+    # (which publish a release when appVersionName in gradle.properties is new).
+    if: >
+      startsWith(github.ref, 'refs/tags/v') ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,14 +48,28 @@ jobs:
       - name: Decide version
         id: version
         run: |
+          PUBLISH=false
+          SKIP=false
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            PUBLISH=true
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            VERSION=$(grep -E '^appVersionName=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+            if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+              echo "v$VERSION already released; bump appVersionName in gradle.properties to publish."
+              SKIP=true
+            else
+              PUBLISH=true
+            fi
           else
             VERSION="0.0.0-dev.${GITHUB_RUN_NUMBER}"
           fi
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
       - name: Restore keystore
+        if: steps.version.outputs.skip != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
@@ -62,6 +81,7 @@ jobs:
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
+        if: steps.version.outputs.skip != 'true'
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -72,6 +92,7 @@ jobs:
           -PversionCode=${{ github.run_number }}
 
       - name: Verify signature
+        if: steps.version.outputs.skip != 'true'
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -f "$APK" || { echo "::error::Signed APK not found (check signing secrets)"; exit 1; }
@@ -85,13 +106,16 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.jks"
 
       - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.skip != 'true'
         with:
           name: VolumeRegulator-${{ steps.version.outputs.name }}
           path: dist/*.apk
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.version.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.version.outputs.name }}
+          target_commitish: ${{ github.sha }}
           files: dist/*.apk
           generate_release_notes: true

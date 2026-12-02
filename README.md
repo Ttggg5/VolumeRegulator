@@ -59,16 +59,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 `.github/workflows/android.yml`：
 
 - 每次 push / PR：跑單元測試與 lint。
-- 推 `v*` tag：用固定 key 建置簽章的 release APK，建立 GitHub Release 並附上 `VolumeRegulator-<版本>.apk`。
-  版本名稱取自 tag（`v0.2.0` → `0.2.0`），versionCode 為 workflow 執行編號（遞增）。
+- 推到預設分支：若 `gradle.properties` 的 `appVersionName` 還沒有對應的 `v<版本>` tag，
+  就用固定 key 建置簽章的 release APK，由 CI 建立 tag 與 GitHub Release，附上 `VolumeRegulator-<版本>.apk`；
+  版本已發佈過則略過。versionCode 為 workflow 執行編號（遞增）。
+- 推 `v*` tag：同樣建置並發佈，版本名稱取自 tag（`v0.2.0` → `0.2.0`）。
 - 手動執行（Actions > Android CI > Run workflow）：建置簽章 APK，存成 Actions artifact。
 
-發佈新版：
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
+發佈新版：把 `gradle.properties` 的 `appVersionName` 改成新版本（例如 `0.2.0`），commit 後推到預設分支即可。
 
 需要的 repo secrets（Settings > Secrets and variables > Actions）：
 

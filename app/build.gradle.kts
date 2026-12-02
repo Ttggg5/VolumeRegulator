@@ -13,7 +13,8 @@ android {
         targetSdk = 34
         // CI overrides these with -PversionCode=... -PversionName=...
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
+        versionName = (project.findProperty("versionName") as String?)
+            ?: project.property("appVersionName") as String
     }
 
     // Release signing comes from environment variables (set by CI from repo secrets).
