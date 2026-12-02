@@ -95,6 +95,7 @@ class TvActivity : ComponentActivity() {
             blur = GlassSupport.status(this),
             lastError = Diagnostics.lastError(this),
             events = Diagnostics.events(this),
+            serviceStatus = Diagnostics.serviceStatus(this),
         )
     }
 }

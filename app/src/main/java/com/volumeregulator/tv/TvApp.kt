@@ -80,6 +80,7 @@ data class TvState(
     val version: String = "",
     val lastError: String? = null,
     val events: String = "",
+    val serviceStatus: String = "",
     val hasSystemColors: Boolean = false,
 )
 
@@ -226,6 +227,15 @@ private fun VolumePage(state: TvState, actions: TvActions, focus: FocusRequester
                     )
                 }
             }
+            if (h.serviceEnabled && !h.enabled) {
+                item {
+                    TvActionRow(
+                        "微調已關閉，音量鍵交給系統處理", onClick = { actions.setEnabled(true) },
+                        modifier = Modifier.focusRequester(focus),
+                        supporting = "按 OK 開啟微調", trailing = "開啟",
+                    )
+                }
+            }
             if (!h.serviceEnabled) {
                 item {
                     TvActionRow(
@@ -239,7 +249,7 @@ private fun VolumePage(state: TvState, actions: TvActions, focus: FocusRequester
                 TvValueRow(
                     "音量", "${h.level} / ${h.maxLevel}",
                     onDecrease = { actions.step(-1) }, onIncrease = { actions.step(1) },
-                    modifier = if (h.serviceEnabled) Modifier.focusRequester(focus) else Modifier,
+                    modifier = if (h.serviceEnabled && h.enabled) Modifier.focusRequester(focus) else Modifier,
                     supporting = "◀ ▶ 一次調整一個細段", enabled = h.enabled,
                 )
             }
@@ -515,23 +525,25 @@ private fun UpdatePage(state: TvState, actions: TvActions, focus: FocusRequester
             }
             item {
                 TvActionRow(
-                    "診斷：最近的錯誤",
-                    onClick = actions::clearDiagnostics,
-                    supporting = state.lastError ?: "沒有錯誤紀錄",
-                    trailing = if (state.lastError != null) "清除" else null,
+                    "診斷：最近的錯誤", onClick = {},
+                    supporting = state.lastError ?: "沒有錯誤紀錄", trailing = null,
                 )
             }
-            if (state.events.isNotBlank()) {
-                item {
-                    TvActionRow(
-                        "事件紀錄（最近 8 筆）", onClick = {},
-                        supporting = state.events.lines().takeLast(8).joinToString("\n"), trailing = null,
-                    )
-                }
+            item {
+                TvActionRow(
+                    "事件紀錄（最近 8 筆）", onClick = {},
+                    supporting = state.events.lines().filter { it.isNotBlank() }.takeLast(8)
+                        .joinToString("\n").ifBlank { "尚無事件" },
+                    trailing = null,
+                )
+            }
+            if (state.lastError != null || state.events.isNotBlank()) {
+                item { TvActionRow("清除診斷紀錄", onClick = actions::clearDiagnostics, trailing = null) }
             }
             item {
                 TvActionRow("無障礙設定", onClick = { actions.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
-                    supporting = if (state.home.serviceEnabled) "✔ 音量鍵服務已啟用" else "✘ 音量鍵服務未啟用")
+                    supporting = (if (state.home.serviceEnabled) "✔ 音量鍵服務已啟用" else "✘ 音量鍵服務未啟用") +
+                        "  ·  ${state.serviceStatus}")
             }
         }
     }

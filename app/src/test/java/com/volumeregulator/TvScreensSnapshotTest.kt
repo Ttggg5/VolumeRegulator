@@ -64,6 +64,7 @@ class TvScreensSnapshotTest {
             update = UpdateManager.State.Available(Release("0.7.0", "新功能", "u", 1, "p")),
         ), 0,
     )
+    @Test fun volumeFineTuningOff() = snap(state.copy(home = state.home.copy(enabled = false)), 0)
     @Test fun tuning() = snap(state, 1)
     @Test fun calibration() = snap(state.copy(home = state.home.copy(compareSide = VolumeController.CompareSide.UPPER, compareIndex = 9)), 1, calibrating = true)
     @Test fun appearance() = snap(state.copy(overlay = OverlaySettings(style = OverlaySettings.Style.SEGMENTED, useSystemColor = false)), 3)

@@ -28,7 +28,7 @@ class VolumeKeyService : AccessibilityService() {
             runCatching { controller.moveTo(level) }.onFailure { Diagnostics.record(this, "drag", it) }
             showOverlay()
         }
-        Diagnostics.event(this, "service connected")
+        Diagnostics.serviceState(this, true)
     }
 
     // ---- Hold to repeat (accessibility only sees the first DOWN and the UP). ----
@@ -51,21 +51,29 @@ class VolumeKeyService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (!::controller.isInitialized || !controller.enabled) return false
         val direction = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> 1
             KeyEvent.KEYCODE_VOLUME_DOWN -> -1
             else -> return false
+        }
+        if (!::controller.isInitialized) {
+            if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: service not ready")
+            return false
+        }
+        if (!controller.enabled) {
+            if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: fine tuning is off")
+            return false
         }
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 // Our own repeat drives holding; ignore system repeats if a device sends them.
                 if (event.repeatCount > 0 || repeatKey == event.keyCode) return true
                 if (KeyPolicy.leaveToSystem(audio.mode, audio.isMusicActive)) {
-                    Diagnostics.event(this, "key to system (mode=${audio.mode})")
+                    Diagnostics.event(this, "key to system: call mode ${audio.mode}")
                     return false
                 }
                 stopRepeat()
+                Diagnostics.event(this, if (direction > 0) "key: volume up" else "key: volume down")
                 if (!adjust(direction)) return false
                 repeatKey = event.keyCode
                 repeatDirection = direction
@@ -128,6 +136,11 @@ class VolumeKeyService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() = stopRepeat()
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        Diagnostics.serviceState(this, false)
+        return super.onUnbind(intent)
+    }
 
     override fun onDestroy() {
         stopRepeat()

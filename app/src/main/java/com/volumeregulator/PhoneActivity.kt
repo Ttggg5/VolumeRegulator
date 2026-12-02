@@ -63,6 +63,7 @@ class PhoneActivity : ComponentActivity() {
     private var updateState by mutableStateOf<UpdateManager.State>(UpdateManager.State.Idle)
     private var lastError by mutableStateOf<String?>(null)
     private var events by mutableStateOf("")
+    private var serviceStatus by mutableStateOf("")
     private val updateListener: (UpdateManager.State) -> Unit = { updateState = it }
 
     private val updateActions = object : UpdateActions {
@@ -117,7 +118,7 @@ class PhoneActivity : ComponentActivity() {
                         PhoneHomeScreen(
                             homeState, actions,
                             update = updateState, updates = updateActions,
-                            version = UpdateManager.currentVersion, lastError = lastError, events = events,
+                            version = UpdateManager.currentVersion, lastError = lastError, events = events, serviceStatus = serviceStatus,
                         )
                     }
                 }
@@ -136,6 +137,7 @@ class PhoneActivity : ComponentActivity() {
         UpdateManager.addListener(updateListener)
         lastError = Diagnostics.lastError(this)
         events = Diagnostics.events(this)
+        serviceStatus = Diagnostics.serviceStatus(this)
         controller.syncWithSystem()
         blurStatus = GlassSupport.status(this)
         unlistenBlur = GlassSupport.listen(this) { blurStatus = GlassSupport.status(this) }

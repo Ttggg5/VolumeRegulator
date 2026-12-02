@@ -67,6 +67,7 @@ fun PhoneHomeScreen(
     version: String = "",
     lastError: String? = null,
     events: String = "",
+    serviceStatus: String = "",
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var calibrating by remember { mutableStateOf(false) }
@@ -106,7 +107,7 @@ fun PhoneHomeScreen(
             item { FineTuneCard(state, actions, onCalibrate = { calibrating = true }) }
             item { EffectCard(state, actions) }
             item { AppearanceRow(actions) }
-            if (updates != null) item { AboutCard(update, updates, version, lastError, events) }
+            if (updates != null) item { AboutCard(update, updates, version, lastError, events, serviceStatus) }
             item {
                 Text(
                     "通話時音量鍵交給系統處理；螢幕關閉時由系統調整，下次按鍵會自動同步。",
@@ -387,6 +388,7 @@ private fun AboutCard(
     version: String,
     lastError: String?,
     events: String,
+    serviceStatus: String,
 ) {
     var showEvents by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -394,6 +396,9 @@ private fun AboutCard(
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("更新與診斷", style = MaterialTheme.typography.titleMedium)
             LabeledValue("目前版本", "v$version")
+            if (serviceStatus.isNotBlank()) {
+                Text(serviceStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(
                 when (update) {
                     UpdateManager.State.Checking -> "檢查中…"
