@@ -53,3 +53,31 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | `MainActivity.kt` | 設定頁 |
 
 測試：`./gradlew test`
+
+## CI/CD 與發佈
+
+`.github/workflows/android.yml`：
+
+- 每次 push / PR：跑單元測試與 lint。
+- 推 `v*` tag：用固定 key 建置簽章的 release APK，建立 GitHub Release 並附上 `VolumeRegulator-<版本>.apk`。
+  版本名稱取自 tag（`v0.2.0` → `0.2.0`），versionCode 為 workflow 執行編號（遞增）。
+- 手動執行（Actions > Android CI > Run workflow）：建置簽章 APK，存成 Actions artifact。
+
+發佈新版：
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+需要的 repo secrets（Settings > Secrets and variables > Actions）：
+
+| Secret | 內容 |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | keystore 檔的 base64（`base64 -w0 release.jks`） |
+| `RELEASE_KEYSTORE_PASSWORD` | keystore 密碼 |
+| `RELEASE_KEY_ALIAS` | key alias |
+| `RELEASE_KEY_PASSWORD` | key 密碼 |
+
+本機建置簽章版：設定 `RELEASE_KEYSTORE_FILE`（keystore 路徑）與上面三個密碼 / alias 環境變數後執行
+`./gradlew assembleRelease`；沒設定時會產出未簽章的 `app-release-unsigned.apk`。
