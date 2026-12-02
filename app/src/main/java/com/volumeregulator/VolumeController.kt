@@ -65,6 +65,35 @@ class VolumeController private constructor(context: Context) {
             apply()
         }
 
+    /** How volume keys are handled; AUTO = follow the system on TVs, intercept elsewhere. */
+    enum class KeyMode { AUTO, INTERCEPT, FOLLOW }
+
+    var keyMode: KeyMode =
+        runCatching { KeyMode.valueOf(prefs.getString(KEY_KEY_MODE, null)!!) }.getOrDefault(KeyMode.AUTO)
+        set(value) {
+            field = value
+            prefs.edit().putString(KEY_KEY_MODE, value.name).apply()
+            notifyChanged()
+        }
+
+    private val isTv = app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+
+    /**
+     * Google TV handles volume keys before accessibility services see them, so there
+     * the app follows system volume changes instead of intercepting keys.
+     */
+    val effectiveKeyMode: KeyMode
+        get() = when (keyMode) {
+            KeyMode.AUTO -> if (isTv) KeyMode.FOLLOW else KeyMode.INTERCEPT
+            else -> keyMode
+        }
+
+    // The last system index we set ourselves (to ignore our own change broadcasts).
+    var lastSetIndex = -1
+        private set
+    var lastSetUptime = 0L
+        private set
+
     var level: Int = prefs.getInt(KEY_LEVEL, -1)
         private set(value) {
             field = value
@@ -177,6 +206,20 @@ class VolumeController private constructor(context: Context) {
         apply()
     }
 
+    /**
+     * The system changed the music volume from [prevIndex] to [newIndex] (keys handled by
+     * the system): turn every system step into one fine step. Returns true if handled.
+     */
+    fun followSystemChange(prevIndex: Int, newIndex: Int): Boolean {
+        if (!enabled || prevIndex == newIndex) return false
+        endCompare()
+        val e = engine
+        val expected = if (level >= 0) e.outputFor(level).systemIndex else -1
+        level = FollowMath.targetLevel(level, expected, prevIndex, newIndex, subSteps, e.maxLevel)
+        apply()
+        return true
+    }
+
     /** Moves the volume by [fineSteps] fine steps. Returns the new level. */
     fun step(fineSteps: Int): Int {
         endCompare()
@@ -241,6 +284,8 @@ class VolumeController private constructor(context: Context) {
 
     /** Sets the system index and returns the index actually applied. */
     private fun setSystemIndex(index: Int): Int {
+        lastSetIndex = index
+        lastSetUptime = android.os.SystemClock.uptimeMillis()
         audio.setStreamVolume(STREAM, index, 0)
         var actual = audio.getStreamVolume(STREAM)
         if (actual < index) {
@@ -275,6 +320,7 @@ class VolumeController private constructor(context: Context) {
         private const val KEY_STEP_DB = "step_db"
         private const val KEY_MODE = "effect_mode"
         private const val KEY_LEVEL = "level"
+        private const val KEY_KEY_MODE = "key_mode"
 
         private val OUTPUT_PRIORITY = listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

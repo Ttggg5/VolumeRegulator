@@ -39,6 +39,7 @@ class TvScreensSnapshotTest {
         override fun openAccessibility() = Unit
         override fun openAppInfo() = Unit
         override fun openAppearance() = Unit
+        override fun setKeyMode(mode: VolumeController.KeyMode) = Unit
         override fun setOverlay(s: OverlaySettings) = Unit
         override fun resetOverlay() = Unit
         override fun checkUpdate() = Unit
@@ -49,7 +50,7 @@ class TvScreensSnapshotTest {
     }
 
     private val state = TvState(
-        home = HomeState(serviceEnabled = true, level = 43, maxLevel = 75, systemIndex = 9, maxIndex = 15, gainDb = -2.4f, bluetooth = true),
+        home = HomeState(effectiveKeyMode = VolumeController.KeyMode.FOLLOW, serviceEnabled = true, level = 43, maxLevel = 75, systemIndex = 9, maxIndex = 15, gainDb = -2.4f, bluetooth = true),
         version = "0.6.0",
     )
 

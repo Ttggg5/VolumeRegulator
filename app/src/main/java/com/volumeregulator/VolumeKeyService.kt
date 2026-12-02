@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityEvent
 class VolumeKeyService : AccessibilityService() {
     private lateinit var controller: VolumeController
     private var overlay: VolumeOverlay? = null
+    private var follower: VolumeFollower? = null
     private val audio by lazy { getSystemService(AudioManager::class.java) }
 
     override fun onServiceConnected() {
@@ -28,7 +29,9 @@ class VolumeKeyService : AccessibilityService() {
             runCatching { controller.moveTo(level) }.onFailure { Diagnostics.record(this, "drag", it) }
             showOverlay()
         }
+        follower = VolumeFollower(this, controller) { showOverlay() }.also { it.start() }
         Diagnostics.serviceState(this, true)
+        Diagnostics.event(this, "key mode ${controller.effectiveKeyMode}")
     }
 
     // ---- Hold to repeat (accessibility only sees the first DOWN and the UP). ----
@@ -62,6 +65,11 @@ class VolumeKeyService : AccessibilityService() {
         }
         if (!controller.enabled) {
             if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: fine tuning is off")
+            return false
+        }
+        if (controller.effectiveKeyMode == VolumeController.KeyMode.FOLLOW) {
+            // The system adjusts; VolumeFollower turns the change into a fine step.
+            if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: follow mode")
             return false
         }
         when (event.action) {
@@ -144,6 +152,8 @@ class VolumeKeyService : AccessibilityService() {
 
     override fun onDestroy() {
         stopRepeat()
+        follower?.stop()
+        follower = null
         overlay?.removeNow()
         overlay = null
         super.onDestroy()
