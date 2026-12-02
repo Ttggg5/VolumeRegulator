@@ -94,6 +94,7 @@ class TvActivity : ComponentActivity() {
             home = HomeState.from(controller, VolumeKeyService.isEnabled(this), needsRestrictedStep = false),
             blur = GlassSupport.status(this),
             lastError = Diagnostics.lastError(this),
+            events = Diagnostics.events(this),
         )
     }
 }

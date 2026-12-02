@@ -19,10 +19,35 @@ object Diagnostics {
             .edit().putString(KEY_ERROR, text).apply()
     }
 
+    // ---- Event log: the last few events, to understand "the bar did not show". ----
+    private const val KEY_EVENTS = "events"
+    private const val MAX_EVENTS = 50
+    private val events = ArrayDeque<String>()
+    private var loaded = false
+
+    fun event(context: Context, text: String) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        synchronized(events) {
+            if (!loaded) {
+                prefs.getString(KEY_EVENTS, null)?.lines()?.filter { it.isNotBlank() }?.let { events.addAll(it) }
+                loaded = true
+            }
+            val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+            events.addLast("$time $text")
+            while (events.size > MAX_EVENTS) events.removeFirst()
+            prefs.edit().putString(KEY_EVENTS, events.joinToString("\n")).apply()
+        }
+    }
+
+    /** Recent events, oldest first. */
+    fun events(context: Context): String =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_EVENTS, "") ?: ""
+
     fun lastError(context: Context): String? =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ERROR, null)
 
     fun clear(context: Context) {
+        synchronized(events) { events.clear(); loaded = true }
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 }

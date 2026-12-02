@@ -159,6 +159,7 @@ fun PhoneAppearanceScreen(
                     SwitchRow("喇叭圖示", settings.showIcon) { onChange(settings.copy(showIcon = it)) }
                     SwitchRow("百分比", settings.showPercent) { onChange(settings.copy(showPercent = it)) }
                     SwitchRow("系統格 / dB 細節", settings.showDetail) { onChange(settings.copy(showDetail = it)) }
+                    SwitchRow("拖曳音量條調整音量", settings.dragToAdjust) { onChange(settings.copy(dragToAdjust = it)) }
                 }
                 Section("顯示時間與動畫") {
                     SliderRow(

@@ -13,6 +13,8 @@ data class OverlaySettings(
     val glass: Glass = Glass.MEDIUM,
     /** Fall back to Samsung's own blur when Android's cross-window blur is off. */
     val samsungBlur: Boolean = true,
+    /** Drag the bar to change the volume (phones). */
+    val dragToAdjust: Boolean = true,
     val backgroundAlpha: Int = 85,
     val position: Position = Position.TOP_RIGHT,
     val scale: Int = 100,
@@ -70,6 +72,7 @@ data class OverlaySettings(
         "theme" to theme.name,
         "glass" to glass.name,
         "samsung_blur" to samsungBlur.toString(),
+        "drag" to dragToAdjust.toString(),
         "bg_alpha" to backgroundAlpha.toString(),
         "position" to position.name,
         "scale" to scale.toString(),
@@ -122,6 +125,7 @@ data class OverlaySettings(
                 theme = enumOr(map["theme"], d.theme),
                 glass = enumOr(map["glass"], d.glass),
                 samsungBlur = bool("samsung_blur", d.samsungBlur),
+                dragToAdjust = bool("drag", d.dragToAdjust),
                 backgroundAlpha = int("bg_alpha", d.backgroundAlpha),
                 position = enumOr(map["position"], d.position),
                 scale = int("scale", d.scale),

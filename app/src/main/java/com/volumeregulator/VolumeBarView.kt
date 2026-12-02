@@ -247,7 +247,12 @@ class VolumeBarView @JvmOverloads constructor(
         setMeasuredDimension((width * animScale).roundToInt(), (height * animScale).roundToInt())
     }
 
+    /** Uptime of the last draw (the overlay's watchdog checks the bar was really drawn). */
+    var lastDrawUptime = 0L
+        private set
+
     override fun onDraw(canvas: Canvas) {
+        lastDrawUptime = android.os.SystemClock.uptimeMillis()
         val m = margin
         val s = animScale.coerceAtLeast(0.01f)
         canvas.save()

@@ -66,6 +66,7 @@ fun PhoneHomeScreen(
     updates: UpdateActions? = null,
     version: String = "",
     lastError: String? = null,
+    events: String = "",
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var calibrating by remember { mutableStateOf(false) }
@@ -105,7 +106,7 @@ fun PhoneHomeScreen(
             item { FineTuneCard(state, actions, onCalibrate = { calibrating = true }) }
             item { EffectCard(state, actions) }
             item { AppearanceRow(actions) }
-            if (updates != null) item { AboutCard(update, updates, version, lastError) }
+            if (updates != null) item { AboutCard(update, updates, version, lastError, events) }
             item {
                 Text(
                     "通話時音量鍵交給系統處理；螢幕關閉時由系統調整，下次按鍵會自動同步。",
@@ -380,7 +381,15 @@ private fun UpdateCard(update: UpdateManager.State, updates: UpdateActions?) {
 }
 
 @Composable
-private fun AboutCard(update: UpdateManager.State, updates: UpdateActions, version: String, lastError: String?) {
+private fun AboutCard(
+    update: UpdateManager.State,
+    updates: UpdateActions,
+    version: String,
+    lastError: String?,
+    events: String,
+) {
+    var showEvents by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     Card {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("更新與診斷", style = MaterialTheme.typography.titleMedium)
@@ -401,6 +410,23 @@ private fun AboutCard(update: UpdateManager.State, updates: UpdateActions, versi
                 Text("最近的錯誤", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 Text(lastError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = updates::clearError) { Text("清除") }
+            }
+            if (events.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showEvents = !showEvents }) {
+                        Text(if (showEvents) "隱藏事件紀錄" else "顯示事件紀錄")
+                    }
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString("v$version\n${lastError ?: ""}\n$events"))
+                    }) { Text("複製") }
+                }
+                if (showEvents) {
+                    Text(
+                        events.lines().takeLast(30).joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

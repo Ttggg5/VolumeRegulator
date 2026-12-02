@@ -79,6 +79,7 @@ data class TvState(
     val update: UpdateManager.State = UpdateManager.State.Idle,
     val version: String = "",
     val lastError: String? = null,
+    val events: String = "",
     val hasSystemColors: Boolean = false,
 )
 
@@ -519,6 +520,14 @@ private fun UpdatePage(state: TvState, actions: TvActions, focus: FocusRequester
                     supporting = state.lastError ?: "沒有錯誤紀錄",
                     trailing = if (state.lastError != null) "清除" else null,
                 )
+            }
+            if (state.events.isNotBlank()) {
+                item {
+                    TvActionRow(
+                        "事件紀錄（最近 8 筆）", onClick = {},
+                        supporting = state.events.lines().takeLast(8).joinToString("\n"), trailing = null,
+                    )
+                }
             }
             item {
                 TvActionRow("無障礙設定", onClick = { actions.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
