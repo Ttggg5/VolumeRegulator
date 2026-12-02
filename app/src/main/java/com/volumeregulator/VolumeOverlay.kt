@@ -1,85 +1,116 @@
 package com.volumeregulator
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import java.util.Locale
 
-/** Small volume bar drawn over other apps from the accessibility service. */
+/**
+ * Volume bar drawn over other apps from the accessibility service, with
+ * configurable look ([OverlaySettings]) and enter / exit animations.
+ */
 class VolumeOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
+    private val store = OverlaySettingsStore(context)
     private val handler = Handler(Looper.getMainLooper())
     private val hideRunnable = Runnable { hide() }
-
     private val density = context.resources.displayMetrics.density
-    private fun dp(v: Int) = (v * density).toInt()
 
-    private val label = TextView(context).apply {
-        setTextColor(Color.WHITE)
-        textSize = 18f
-    }
-    private val detail = TextView(context).apply {
-        setTextColor(Color.LTGRAY)
-        textSize = 12f
-    }
-    private val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(260), dp(10)).apply { topMargin = dp(8) }
-    }
-    private val root = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(14), dp(20), dp(14))
-        background = GradientDrawable().apply {
-            setColor(0xDD202124.toInt())
-            cornerRadius = dp(16).toFloat()
-        }
-        addView(label)
-        addView(bar)
-        addView(detail)
-    }
+    private val bar = VolumeBarView(context)
     private var attached = false
+    private var exiting = false
+    private var settings = OverlaySettings()
+    private var params: WindowManager.LayoutParams? = null
 
     fun show(level: Int, maxLevel: Int, output: VolumeEngine.Output) {
-        bar.max = maxLevel
-        bar.progress = level
-        val percent = if (maxLevel == 0) 0f else level * 100f / maxLevel
-        label.text = context.getString(R.string.overlay_volume, level, maxLevel)
-        detail.text = String.format(
-            Locale.US, "%.1f%%  ·  %s %d  ·  %+.1f dB",
-            percent, context.getString(R.string.system_index), output.systemIndex, output.gainDb,
-        )
+        val newSettings = store.load()
+        if (newSettings != settings) {
+            settings = newSettings
+            bar.settings = newSettings
+        }
+        val detail = detailText(context, output)
+
         if (!attached) {
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                x = dp(32)
-                y = dp(32)
+            val lp = layoutParams(settings)
+            bar.setValue(level, maxLevel, detail, animate = false)
+            val ok = runCatching { windowManager.addView(bar, lp) }.isSuccess
+            if (!ok) return
+            attached = true
+            params = lp
+            animateIn(fromHidden = true)
+        } else {
+            val lp = layoutParams(settings)
+            if (params?.gravity != lp.gravity || params?.x != lp.x || params?.y != lp.y) {
+                runCatching { windowManager.updateViewLayout(bar, lp) }
+                params = lp
             }
-            runCatching { windowManager.addView(root, params) }.onSuccess { attached = true }
+            bar.setValue(level, maxLevel, detail, animate = true)
+            if (exiting) animateIn(fromHidden = false)
         }
         handler.removeCallbacks(hideRunnable)
-        handler.postDelayed(hideRunnable, 2000)
+        handler.postDelayed(hideRunnable, settings.durationMs.toLong())
     }
 
+    /** Plays the exit animation, then removes the view. */
     fun hide() {
         handler.removeCallbacks(hideRunnable)
-        if (attached) {
-            runCatching { windowManager.removeView(root) }
-            attached = false
+        if (!attached || exiting) return
+        exiting = true
+        BarAnimations.animateOut(bar, settings) { removeNow() }
+    }
+
+    /** Removes the view immediately (service shutting down). */
+    fun removeNow() {
+        handler.removeCallbacks(hideRunnable)
+        bar.animate().cancel()
+        if (attached) runCatching { windowManager.removeView(bar) }
+        attached = false
+        exiting = false
+    }
+
+    private fun animateIn(fromHidden: Boolean) {
+        exiting = false
+        if (fromHidden) BarAnimations.setHidden(bar, settings)
+        BarAnimations.animateIn(bar, settings)
+    }
+
+    private fun layoutParams(s: OverlaySettings): WindowManager.LayoutParams {
+        val horizontal = when (s.position.horizontal) {
+            -1 -> Gravity.START
+            1 -> Gravity.END
+            else -> Gravity.CENTER_HORIZONTAL
         }
+        val vertical = when (s.position.vertical) {
+            -1 -> Gravity.TOP
+            1 -> Gravity.BOTTOM
+            else -> Gravity.CENTER_VERTICAL
+        }
+        val edge = (EDGE_DP * density).toInt()
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = horizontal or vertical
+            x = if (s.position.horizontal == 0) 0 else edge
+            y = if (s.position.vertical == 0) 0 else edge
+        }
+    }
+
+    companion object {
+        private const val EDGE_DP = 24f
+
+        fun detailText(context: Context, output: VolumeEngine.Output): String =
+            String.format(
+                Locale.US, "%s %d  ·  %+.1f dB",
+                context.getString(R.string.system_index), output.systemIndex, output.gainDb,
+            )
     }
 }

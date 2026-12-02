@@ -35,6 +35,9 @@ class MainActivity : Activity() {
         toggleMode = findViewById(R.id.toggle_mode)
 
         findViewById<Button>(R.id.open_accessibility).setOnClickListener { openAccessibilitySettings() }
+        findViewById<Button>(R.id.open_overlay_settings).setOnClickListener {
+            startActivity(Intent(this, OverlaySettingsActivity::class.java))
+        }
         findViewById<Button>(R.id.open_app_info).setOnClickListener {
             runCatching {
                 startActivity(

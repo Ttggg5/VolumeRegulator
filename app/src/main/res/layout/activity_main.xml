@@ -59,6 +59,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
 
+        <Button
+            android:id="@+id/open_overlay_settings"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/open_overlay_settings" />
+
         <include
             android:id="@+id/row_volume"
             layout="@layout/stepper_row" />

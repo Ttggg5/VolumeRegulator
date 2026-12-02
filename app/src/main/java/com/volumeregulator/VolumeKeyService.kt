@@ -47,7 +47,7 @@ class VolumeKeyService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        overlay?.hide()
+        overlay?.removeNow()
         overlay = null
         super.onDestroy()
     }

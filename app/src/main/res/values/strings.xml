@@ -33,4 +33,50 @@
     <string name="restricted_settings_hint">手機上若無障礙清單裡的「音量微調」是灰色、顯示「受限制的設定」：請按下方按鈕開啟 App 資訊，點右上角 ⋮ 選「允許受限制的設定」，再回到無障礙設定開啟。</string>
     <string name="open_app_info">開啟 App 資訊</string>
     <string name="hint">使用方式：播放影片或音樂時按「測試」，若聲音明顯變小代表此方式有效；若沒變化，請切換衰減方式後再測一次。手機在通話中時音量鍵會交給系統處理；螢幕關閉時按音量鍵也是由系統調整，App 會在下次按鍵時自動同步。電視請確認遙控器的音量鍵不是設定成直接控制電視或喇叭（設定 > 遙控器與配件）。另一種做法：在開發人員選項開啟「停用藍牙絕對音量」，由 Android 自己調整音量，系統就能回報每格的實際 dB，不必校準（耳機本身的音量請先調到適當的固定大小）。</string>
+    <string name="open_overlay_settings">音量條外觀…</string>
+    <string name="overlay_title">音量條外觀</string>
+    <string name="overlay_play_preview">▶ 播放預覽（含動畫）</string>
+    <string name="overlay_reset">恢復預設</string>
+    <string name="overlay_style">樣式：%1$s ▸</string>
+    <string name="overlay_color">主題色：%1$s ▸</string>
+    <string name="overlay_position">位置：%1$s ▸</string>
+    <string name="overlay_animation">過渡動畫：%1$s ▸</string>
+    <string name="overlay_speed">動畫速度：%1$s ▸</string>
+    <string name="overlay_icon">顯示圖示：%1$s</string>
+    <string name="overlay_percent">顯示百分比：%1$s</string>
+    <string name="overlay_detail">顯示系統格 / dB 細節：%1$s</string>
+    <string name="overlay_bg_alpha">背景不透明度（%）</string>
+    <string name="overlay_scale">大小（%）</string>
+    <string name="overlay_duration">停留時間（秒）</string>
+    <string name="on">開</string>
+    <string name="off">關</string>
+    <string name="style_card">圓角卡片</string>
+    <string name="style_minimal">簡約細條</string>
+    <string name="style_vertical">垂直條</string>
+    <string-array name="color_names">
+        <item>藍</item>
+        <item>青</item>
+        <item>綠</item>
+        <item>黃</item>
+        <item>橘</item>
+        <item>紅</item>
+        <item>粉</item>
+        <item>白</item>
+    </string-array>
+    <string name="pos_top_left">左上</string>
+    <string name="pos_top_center">上方置中</string>
+    <string name="pos_top_right">右上</string>
+    <string name="pos_left">左側</string>
+    <string name="pos_center">正中央</string>
+    <string name="pos_right">右側</string>
+    <string name="pos_bottom_left">左下</string>
+    <string name="pos_bottom_center">下方置中</string>
+    <string name="pos_bottom_right">右下</string>
+    <string name="anim_slide">滑入</string>
+    <string name="anim_fade">淡入淡出</string>
+    <string name="anim_scale">縮放</string>
+    <string name="anim_none">無</string>
+    <string name="speed_fast">快</string>
+    <string name="speed_normal">一般</string>
+    <string name="speed_slow">慢</string>
 </resources>

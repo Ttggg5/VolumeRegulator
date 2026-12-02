@@ -24,6 +24,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".OverlaySettingsActivity"
+            android:exported="false"
+            android:label="@string/overlay_title" />
+
         <service
             android:name=".VolumeKeyService"
             android:exported="false"
