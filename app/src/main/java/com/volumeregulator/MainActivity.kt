@@ -14,6 +14,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var toggleEnabled: Button
     private lateinit var toggleMode: Button
+    private lateinit var calibrate: Button
+    private lateinit var calibrateEnd: Button
     private lateinit var volumeValue: TextView
     private lateinit var subStepsValue: TextView
     private lateinit var stepDbValue: TextView
@@ -38,6 +40,13 @@ class MainActivity : Activity() {
             }
         }
         findViewById<Button>(R.id.test).setOnClickListener { controller.testAttenuation() }
+        calibrate = findViewById(R.id.calibrate)
+        calibrateEnd = findViewById(R.id.calibrate_end)
+        calibrate.setOnClickListener { controller.toggleCompare() }
+        calibrateEnd.setOnClickListener {
+            controller.endCompare()
+            calibrate.requestFocus()
+        }
 
         volumeValue = setupRow(R.id.row_volume, R.string.label_volume,
             onMinus = { controller.step(-1) }, onPlus = { controller.step(1) })
@@ -55,6 +64,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        controller.endCompare()
         controller.removeListener(listener)
         super.onPause()
     }
@@ -96,7 +106,28 @@ class MainActivity : Activity() {
             out.systemIndex, engine.maxIndex, out.gainDb,
             engine.stepSizeDb(out.systemIndex.coerceAtLeast(1)),
         )
+        val stepIndex = if (controller.compareSide != null) controller.compareIndex
+        else out.systemIndex.coerceIn(2, engine.maxIndex.coerceAtLeast(2))
+        lines += if (controller.isStepSizeMeasured(stepIndex)) {
+            getString(R.string.status_step_measured, engine.stepSizeDb(stepIndex))
+        } else {
+            getString(
+                R.string.status_step_fallback,
+                getString(if (controller.isBluetoothOutput()) R.string.output_bluetooth else R.string.output_other),
+                controller.stepDb,
+            )
+        }
         status.text = lines.joinToString("\n")
+
+        val compareDb = engine.stepSizeDb(stepIndex)
+        calibrate.text = when (controller.compareSide) {
+            null -> getString(R.string.calibrate_start, compareDb)
+            VolumeController.CompareSide.LOWER ->
+                getString(R.string.calibrate_lower, controller.compareIndex - 1)
+            VolumeController.CompareSide.UPPER ->
+                getString(R.string.calibrate_upper, controller.compareIndex, compareDb)
+        }
+        calibrateEnd.visibility = if (controller.compareSide != null) View.VISIBLE else View.GONE
 
         toggleEnabled.setText(if (controller.enabled) R.string.enabled_on else R.string.enabled_off)
         toggleMode.setText(

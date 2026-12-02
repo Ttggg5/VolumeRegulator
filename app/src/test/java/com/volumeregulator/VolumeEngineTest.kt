@@ -60,5 +60,6 @@ class VolumeEngineTest {
         // Bluetooth absolute volume often reports 0 dB for every index.
         val e = VolumeEngine(15, 2, 2.5f) { 0f }
         assertEquals(2.5f, e.stepSizeDb(5), 1e-4f)
+        assertEquals(null, e.measuredStepSizeDb(5))
     }
 }

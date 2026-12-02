@@ -11,7 +11,7 @@
     <string name="enabled_off">微調：關閉（按此開啟）</string>
     <string name="label_volume">音量</string>
     <string name="label_sub_steps">每格細分段數</string>
-    <string name="label_step_db">每格音量差（dB，未知時使用）</string>
+    <string name="label_step_db">每格音量差（dB）</string>
     <string name="mode_global">衰減方式：全域輸出（按此切換）</string>
     <string name="mode_sessions">衰減方式：個別 App 播放器（按此切換）</string>
     <string name="test_attenuation">測試：降低 20 dB 持續 2.5 秒</string>
@@ -21,5 +21,14 @@
     <string name="status_global_fail">✘ 全域音效：掛載失敗 %1$s</string>
     <string name="status_sessions">個別播放器 session 數：%1$d</string>
     <string name="status_output">系統格 %1$d / %2$d，額外衰減 %3$.1f dB，此格實際 %4$.1f dB</string>
-    <string name="hint">使用方式：播放影片或音樂時按「測試」，若聲音明顯變小代表此方式有效；若沒變化，請切換衰減方式後再測一次。藍牙裝置請確認遙控器的音量鍵不是設定成直接控制電視或喇叭（設定 > 遙控器與配件）。</string>
+    <string name="calibrate_start">校準：比較「上一格」⇄「本格 −%1$.1f dB」</string>
+    <string name="calibrate_lower">正在播放：第 %1$d 格（上一格）—— 按此切換</string>
+    <string name="calibrate_upper">正在播放：第 %1$d 格 −%2$.1f dB —— 按此切換</string>
+    <string name="calibrate_end">結束校準</string>
+    <string name="calibrate_hint">校準：播放影片時按「校準」，來回切換兩種聲音，用上方「每格音量差」的 −/+ 調整，直到兩邊聽起來一樣大。這樣每個細段的大小就會跟耳機真正的一格相符。</string>
+    <string name="status_step_fallback">⚠ 系統無法回報每格的 dB（%1$s），目前使用「每格音量差」%2$.1f dB —— 請用下方的「校準」設定</string>
+    <string name="status_step_measured">✔ 每格 dB 由系統回報：%1$.1f dB（「每格音量差」設定不會被使用）</string>
+    <string name="output_bluetooth">藍牙絕對音量</string>
+    <string name="output_other">此輸出裝置</string>
+    <string name="hint">使用方式：播放影片或音樂時按「測試」，若聲音明顯變小代表此方式有效；若沒變化，請切換衰減方式後再測一次。藍牙裝置請確認遙控器的音量鍵不是設定成直接控制電視或喇叭（設定 > 遙控器與配件）。另一種做法：在開發人員選項開啟「停用藍牙絕對音量」，由 Android 自己調整音量，系統就能回報每格的實際 dB，不必校準（耳機本身的音量請先調到適當的固定大小）。</string>
 </resources>

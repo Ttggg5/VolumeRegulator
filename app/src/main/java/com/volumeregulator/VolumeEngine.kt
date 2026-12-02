@@ -50,14 +50,19 @@ class VolumeEngine(
     }
 
     /** Size in dB of the step from index-1 to index. */
-    fun stepSizeDb(index: Int): Float {
+    fun stepSizeDb(index: Int): Float = measuredStepSizeDb(index) ?: fallbackStepDb
+
+    /**
+     * Step size reported by the system volume curve, or null when the system cannot
+     * tell (e.g. Bluetooth absolute volume reports a flat 0 dB curve).
+     */
+    fun measuredStepSizeDb(index: Int): Float? {
         val upper = dbForIndex(index)
         val lower = if (index > 1) dbForIndex(index - 1) else null
         if (upper != null && lower != null) {
             val delta = upper - lower
-            // Reject nonsense (e.g. Bluetooth absolute volume reports a flat 0 dB curve).
             if (delta.isFinite() && delta in 0.1f..30f) return delta
         }
-        return fallbackStepDb
+        return null
     }
 }

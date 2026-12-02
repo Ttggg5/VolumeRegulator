@@ -28,6 +28,7 @@ class VolumeController private constructor(context: Context) {
 
     var enabled: Boolean = prefs.getBoolean(KEY_ENABLED, true)
         set(value) {
+            compareSide = null
             field = value
             prefs.edit().putBoolean(KEY_ENABLED, value).apply()
             if (value) apply() else effects.setGain(0f)
@@ -36,6 +37,7 @@ class VolumeController private constructor(context: Context) {
 
     var subSteps: Int = prefs.getInt(KEY_SUB_STEPS, 5)
         set(value) {
+            compareSide = null
             val v = value.coerceIn(1, MAX_SUB_STEPS)
             // Keep the same system index when the subdivision changes.
             val index = engine.outputFor(level).systemIndex
@@ -45,7 +47,7 @@ class VolumeController private constructor(context: Context) {
             apply()
         }
 
-    var stepDb: Float = prefs.getFloat(KEY_STEP_DB, 3f)
+    var stepDb: Float = prefs.getFloat(KEY_STEP_DB, DEFAULT_STEP_DB)
         set(value) {
             field = value.coerceIn(0.5f, 20f)
             prefs.edit().putFloat(KEY_STEP_DB, field).apply()
@@ -58,6 +60,7 @@ class VolumeController private constructor(context: Context) {
         set(value) {
             field = value
             prefs.edit().putString(KEY_MODE, value.name).apply()
+            compareSide = null
             effects.setMode(value)
             apply()
         }
@@ -78,6 +81,22 @@ class VolumeController private constructor(context: Context) {
 
     val currentOutput: VolumeEngine.Output get() = engine.outputFor(level)
 
+    /** Calibration A/B comparison; null when not comparing. */
+    enum class CompareSide { LOWER, UPPER }
+
+    var compareSide: CompareSide? = null
+        private set
+
+    /** System index k compared as "k-1 at 0 dB" vs "k minus one step size". */
+    var compareIndex: Int = 2
+        private set
+
+    /** True when the step size comes from the system curve instead of [stepDb]. */
+    fun isStepSizeMeasured(index: Int = currentOutput.systemIndex.coerceAtLeast(2)): Boolean =
+        engine.measuredStepSizeDb(index) != null
+
+    fun isBluetoothOutput(): Boolean = activeOutputType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+
     private val sessionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val session = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
@@ -85,8 +104,7 @@ class VolumeController private constructor(context: Context) {
                 AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> effects.onSessionOpened(session)
                 AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> effects.onSessionClosed(session)
             }
-            if (enabled) effects.setGain(currentOutput.gainDb)
-            notifyChanged()
+            if (enabled) apply() else notifyChanged()
         }
     }
 
@@ -111,8 +129,35 @@ class VolumeController private constructor(context: Context) {
         }
     }
 
+    /**
+     * Switches between "one system step lower" and "this step minus [stepDb]".
+     * When both sound equally loud, [stepDb] matches the real size of a step.
+     */
+    fun toggleCompare() {
+        val maxIndex = audio.getStreamMaxVolume(STREAM)
+        if (!enabled || maxIndex < 2) return
+        compareSide = when (compareSide) {
+            null -> {
+                syncWithSystem()
+                compareIndex = currentOutput.systemIndex.coerceIn(2, maxIndex)
+                CompareSide.LOWER
+            }
+            CompareSide.LOWER -> CompareSide.UPPER
+            CompareSide.UPPER -> CompareSide.LOWER
+        }
+        apply()
+    }
+
+    /** Leaves calibration and restores the normal volume. */
+    fun endCompare() {
+        if (compareSide == null) return
+        compareSide = null
+        apply()
+    }
+
     /** Moves the volume by [fineSteps] fine steps. Returns the new level. */
     fun step(fineSteps: Int): Int {
+        endCompare()
         syncWithSystem()
         level = engine.clamp(level + fineSteps)
         apply()
@@ -136,7 +181,7 @@ class VolumeController private constructor(context: Context) {
         effects.setGain(db)
         notifyChanged()
         handler.postDelayed({
-            effects.setGain(if (enabled) currentOutput.gainDb else 0f)
+            if (enabled) apply() else effects.setGain(0f)
             notifyChanged()
         }, durationMs)
     }
@@ -149,7 +194,11 @@ class VolumeController private constructor(context: Context) {
             notifyChanged()
             return
         }
-        val out = engine.outputFor(level)
+        val out = when (compareSide) {
+            null -> engine.outputFor(level)
+            CompareSide.LOWER -> VolumeEngine.Output(compareIndex - 1, 0f)
+            CompareSide.UPPER -> VolumeEngine.Output(compareIndex, -engine.stepSizeDb(compareIndex))
+        }
         val current = audio.getStreamVolume(STREAM)
         // Order the two changes so the sound never jumps louder in between.
         if (out.systemIndex > current) {
@@ -179,6 +228,7 @@ class VolumeController private constructor(context: Context) {
     companion object {
         const val STREAM = AudioManager.STREAM_MUSIC
         const val MAX_SUB_STEPS = 20
+        const val DEFAULT_STEP_DB = 6f
 
         private const val KEY_ENABLED = "enabled"
         private const val KEY_SUB_STEPS = "sub_steps"
