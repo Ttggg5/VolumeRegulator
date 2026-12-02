@@ -16,7 +16,10 @@ class OverlaySettingsTest {
     fun roundTripsThroughMap() {
         val s = OverlaySettings(
             style = OverlaySettings.Style.VERTICAL,
+            useSystemColor = false,
             colorIndex = 3,
+            theme = OverlaySettings.Theme.LIGHT,
+            glass = OverlaySettings.Glass.STRONG,
             backgroundAlpha = 40,
             position = OverlaySettings.Position.BOTTOM_CENTER,
             scale = 125,
@@ -59,5 +62,14 @@ class OverlaySettingsTest {
         assertEquals(0 to -1, OverlaySettings.Position.TOP_RIGHT.slideFrom)
         assertEquals(0 to 1, OverlaySettings.Position.BOTTOM_LEFT.slideFrom)
         assertEquals(0 to 1, OverlaySettings.Position.CENTER.slideFrom)
+    }
+
+    @Test
+    fun phoneDefaultsAreUsedForMissingValues() {
+        val s = OverlaySettings.fromMap(mapOf("color" to "2"), OverlaySettings.PHONE_DEFAULTS)
+        assertEquals(OverlaySettings.Style.VERTICAL, s.style)
+        assertEquals(OverlaySettings.Position.RIGHT, s.position)
+        assertEquals(OverlaySettings.Theme.SYSTEM, s.theme)
+        assertEquals(2, s.colorIndex)
     }
 }

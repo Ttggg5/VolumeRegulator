@@ -1,0 +1,75 @@
+package com.volumeregulator.phone
+
+import com.volumeregulator.GlobalEffects
+import com.volumeregulator.VolumeController
+
+/** Snapshot of everything the phone home screen shows. */
+data class HomeState(
+    val serviceEnabled: Boolean = false,
+    val needsRestrictedStep: Boolean = false,
+    val enabled: Boolean = true,
+    val level: Int = 0,
+    val maxLevel: Int = 75,
+    val systemIndex: Int = 0,
+    val maxIndex: Int = 15,
+    val gainDb: Float = 0f,
+    val subSteps: Int = 5,
+    val stepDb: Float = 6f,
+    /** Step size reported by the system, or null if it has to be calibrated. */
+    val measuredStepDb: Float? = null,
+    val bluetooth: Boolean = false,
+    val mode: GlobalEffects.Mode = GlobalEffects.Mode.GLOBAL,
+    val effectOk: Boolean = true,
+    val effectError: String? = null,
+    val sessionCount: Int = 0,
+    val compareSide: VolumeController.CompareSide? = null,
+    val compareIndex: Int = 2,
+    val compareDb: Float = 6f,
+) {
+    val percent: Int get() = if (maxLevel == 0) 0 else Math.round(level * 100f / maxLevel)
+
+    companion object {
+        fun from(c: VolumeController, serviceEnabled: Boolean, needsRestrictedStep: Boolean): HomeState {
+            val engine = c.engine
+            val out = c.currentOutput
+            val stepIndex = if (c.compareSide != null) c.compareIndex
+            else out.systemIndex.coerceIn(2, engine.maxIndex.coerceAtLeast(2))
+            return HomeState(
+                serviceEnabled = serviceEnabled,
+                needsRestrictedStep = needsRestrictedStep,
+                enabled = c.enabled,
+                level = c.level.coerceAtLeast(0),
+                maxLevel = engine.maxLevel,
+                systemIndex = out.systemIndex,
+                maxIndex = engine.maxIndex,
+                gainDb = out.gainDb,
+                subSteps = c.subSteps,
+                stepDb = c.stepDb,
+                measuredStepDb = engine.measuredStepSizeDb(stepIndex),
+                bluetooth = c.isBluetoothOutput(),
+                mode = c.effectMode,
+                effectOk = c.effectMode == GlobalEffects.Mode.SESSIONS || c.effects.globalAttached,
+                effectError = c.effects.lastError,
+                sessionCount = c.effects.sessionCount,
+                compareSide = c.compareSide,
+                compareIndex = c.compareIndex,
+                compareDb = engine.stepSizeDb(stepIndex),
+            )
+        }
+    }
+}
+
+/** User actions on the home screen. */
+interface HomeActions {
+    fun setEnabled(on: Boolean)
+    fun setLevel(level: Int)
+    fun step(delta: Int)
+    fun setSubSteps(n: Int)
+    fun setStepDb(db: Float)
+    fun setMode(mode: GlobalEffects.Mode)
+    fun testAttenuation()
+    fun setCompare(side: VolumeController.CompareSide?)
+    fun openAccessibility()
+    fun openAppInfo()
+    fun openAppearance()
+}

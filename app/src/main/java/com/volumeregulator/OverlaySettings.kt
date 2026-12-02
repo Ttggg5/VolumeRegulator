@@ -6,7 +6,11 @@ package com.volumeregulator
  */
 data class OverlaySettings(
     val style: Style = Style.CARD,
+    /** Use the system (Material You) accent colour instead of [colorIndex]. */
+    val useSystemColor: Boolean = true,
     val colorIndex: Int = 0,
+    val theme: Theme = Theme.DARK,
+    val glass: Glass = Glass.MEDIUM,
     val backgroundAlpha: Int = 85,
     val position: Position = Position.TOP_RIGHT,
     val scale: Int = 100,
@@ -20,6 +24,11 @@ data class OverlaySettings(
     enum class Style { CARD, MINIMAL, VERTICAL }
 
     enum class Animation { SLIDE, FADE, SCALE, NONE }
+
+    enum class Theme { DARK, LIGHT, SYSTEM }
+
+    /** Frosted-glass background; [radiusDp] is the blur radius of the content behind. */
+    enum class Glass(val radiusDp: Int) { OFF(0), LIGHT(16), MEDIUM(32), STRONG(56) }
 
     enum class Speed(val durationMs: Long) { FAST(150), NORMAL(250), SLOW(400) }
 
@@ -41,7 +50,8 @@ data class OverlaySettings(
             }
     }
 
-    val accentColor: Int get() = PALETTE[colorIndex.mod(PALETTE.size)]
+    /** Palette colour; the Android layer substitutes the system accent when [useSystemColor]. */
+    val paletteColor: Int get() = PALETTE[colorIndex.mod(PALETTE.size)]
 
     /** Returns a copy with every value inside its allowed range. */
     fun clamped(): OverlaySettings = copy(
@@ -53,7 +63,10 @@ data class OverlaySettings(
 
     fun toMap(): Map<String, String> = mapOf(
         "style" to style.name,
+        "system_color" to useSystemColor.toString(),
         "color" to colorIndex.toString(),
+        "theme" to theme.name,
+        "glass" to glass.name,
         "bg_alpha" to backgroundAlpha.toString(),
         "position" to position.name,
         "scale" to scale.toString(),
@@ -85,13 +98,26 @@ data class OverlaySettings(
             0xFFF1F3F4.toInt(),
         )
 
-        fun fromMap(map: Map<String, String?>): OverlaySettings {
-            val d = OverlaySettings()
+        /** Defaults for TVs: card at the top right, dark. */
+        val TV_DEFAULTS = OverlaySettings()
+
+        /** Defaults for phones: vertical bar at the right edge, following the system theme. */
+        val PHONE_DEFAULTS = OverlaySettings(
+            style = Style.VERTICAL,
+            position = Position.RIGHT,
+            theme = Theme.SYSTEM,
+        )
+
+        fun fromMap(map: Map<String, String?>, defaults: OverlaySettings = TV_DEFAULTS): OverlaySettings {
+            val d = defaults
             fun int(key: String, default: Int) = map[key]?.toIntOrNull() ?: default
             fun bool(key: String, default: Boolean) = map[key]?.toBooleanStrictOrNull() ?: default
             return OverlaySettings(
                 style = enumOr(map["style"], d.style),
+                useSystemColor = bool("system_color", d.useSystemColor),
                 colorIndex = int("color", d.colorIndex),
+                theme = enumOr(map["theme"], d.theme),
+                glass = enumOr(map["glass"], d.glass),
                 backgroundAlpha = int("bg_alpha", d.backgroundAlpha),
                 position = enumOr(map["position"], d.position),
                 scale = int("scale", d.scale),

@@ -37,5 +37,7 @@ class VolumeBarSnapshotTest {
     @Test fun minimal() = snap(OverlaySettings(style = OverlaySettings.Style.MINIMAL), 50)
     @Test fun minimalDetail() = snap(OverlaySettings(style = OverlaySettings.Style.MINIMAL, showDetail = true, colorIndex = 1), 30)
     @Test fun vertical() = snap(OverlaySettings(style = OverlaySettings.Style.VERTICAL, colorIndex = 6), 55)
+    @Test fun cardGlassLight() = snap(OverlaySettings(theme = OverlaySettings.Theme.LIGHT, useSystemColor = false), 44)
+    @Test fun cardGlassDarkOff() = snap(OverlaySettings(glass = OverlaySettings.Glass.OFF, useSystemColor = false), 44)
     @Test fun verticalTransparent() = snap(OverlaySettings(style = OverlaySettings.Style.VERTICAL, backgroundAlpha = 30), 20)
 }

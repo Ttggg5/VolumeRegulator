@@ -2,8 +2,6 @@ package com.volumeregulator
 
 import android.app.Activity
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -19,8 +17,7 @@ class OverlaySettingsActivity : Activity() {
     private lateinit var previewArea: FrameLayout
     private lateinit var holder: FrameLayout
     private lateinit var preview: VolumeBarView
-    private val handler = Handler(Looper.getMainLooper())
-    private var previewLevel = PREVIEW_START
+    private lateinit var player: PreviewPlayer
 
     private lateinit var bgAlphaValue: TextView
     private lateinit var scaleValue: TextView
@@ -38,7 +35,8 @@ class OverlaySettingsActivity : Activity() {
         previewArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitPreview() }
         holder.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitPreview() }
 
-        findViewById<Button>(R.id.play_preview).setOnClickListener { playPreview() }
+        player = PreviewPlayer(preview)
+        findViewById<Button>(R.id.play_preview).setOnClickListener { player.play(settings) }
         click(R.id.cycle_style) {
             val style = OverlaySettings.next(it.style)
             // The vertical bar looks best at a side edge.
@@ -49,14 +47,16 @@ class OverlaySettingsActivity : Activity() {
             }
             it.copy(style = style, position = position)
         }
-        click(R.id.cycle_color) { it.copy(colorIndex = it.colorIndex + 1) }
+        click(R.id.cycle_color) { nextColor(it) }
+        click(R.id.cycle_theme) { it.copy(theme = OverlaySettings.next(it.theme)) }
+        click(R.id.cycle_glass) { it.copy(glass = OverlaySettings.next(it.glass)) }
         click(R.id.cycle_position) { it.copy(position = OverlaySettings.next(it.position)) }
         click(R.id.cycle_animation) { it.copy(animation = OverlaySettings.next(it.animation)) }
         click(R.id.cycle_speed) { it.copy(speed = OverlaySettings.next(it.speed)) }
         click(R.id.toggle_icon) { it.copy(showIcon = !it.showIcon) }
         click(R.id.toggle_percent) { it.copy(showPercent = !it.showPercent) }
         click(R.id.toggle_detail) { it.copy(showDetail = !it.showDetail) }
-        click(R.id.reset) { OverlaySettings() }
+        click(R.id.reset) { store.defaults }
 
         bgAlphaValue = stepper(R.id.row_bg_alpha, R.string.overlay_bg_alpha,
             { it.copy(backgroundAlpha = it.backgroundAlpha - 10) },
@@ -68,14 +68,12 @@ class OverlaySettingsActivity : Activity() {
             { it.copy(durationMs = it.durationMs - OverlaySettings.DURATION_STEP_MS) },
             { it.copy(durationMs = it.durationMs + OverlaySettings.DURATION_STEP_MS) })
 
-        preview.setValue(previewLevel, PREVIEW_MAX, previewDetail(), animate = false)
+        player.reset()
         render()
     }
 
     override fun onPause() {
-        handler.removeCallbacksAndMessages(null)
-        preview.animate().cancel()
-        showStatic()
+        player.stop()
         super.onPause()
     }
 
@@ -113,8 +111,11 @@ class OverlaySettingsActivity : Activity() {
         fitPreview()
 
         setText(R.id.cycle_style, getString(R.string.overlay_style, getString(styleName(s.style))))
-        setText(R.id.cycle_color, getString(R.string.overlay_color,
-            resources.getStringArray(R.array.color_names)[s.colorIndex]))
+        setText(R.id.cycle_color, getString(R.string.overlay_color, colorName(this, s)))
+        setText(R.id.cycle_theme, getString(R.string.overlay_theme, getString(themeName(s.theme))))
+        setText(R.id.cycle_glass, getString(R.string.overlay_glass, getString(glassName(s.glass))))
+        findViewById<View>(R.id.glass_hint).visibility =
+            if (s.glass != OverlaySettings.Glass.OFF && !GlassSupport.isAvailable(this)) View.VISIBLE else View.GONE
         setText(R.id.cycle_position, getString(R.string.overlay_position, getString(positionName(s.position))))
         setText(R.id.cycle_animation, getString(R.string.overlay_animation, getString(animationName(s.animation))))
         setText(R.id.cycle_speed, getString(R.string.overlay_speed, getString(speedName(s.speed))))
@@ -141,46 +142,6 @@ class OverlaySettingsActivity : Activity() {
         holder.scaleY = fit
     }
 
-    /** Enter animation, a few volume steps, a pause, the exit animation, then back to static. */
-    private fun playPreview() {
-        handler.removeCallbacksAndMessages(null)
-        val s = settings
-        previewLevel = PREVIEW_START
-        preview.setValue(previewLevel, PREVIEW_MAX, previewDetail(), animate = false)
-        BarAnimations.setHidden(preview, s)
-        BarAnimations.animateIn(preview, s)
-        var t = s.speed.durationMs + 200
-        repeat(PREVIEW_STEPS) {
-            handler.postDelayed({
-                previewLevel += 3
-                preview.setValue(previewLevel, PREVIEW_MAX, previewDetail())
-            }, t)
-            t += 220
-        }
-        handler.postDelayed({
-            BarAnimations.animateOut(preview, s) {
-                handler.postDelayed({
-                    previewLevel = PREVIEW_START
-                    preview.setValue(previewLevel, PREVIEW_MAX, previewDetail(), animate = false)
-                    BarAnimations.setHidden(preview, s)
-                    BarAnimations.animateIn(preview, s)
-                }, 500)
-            }
-        }, t + s.durationMs)
-    }
-
-    private fun showStatic() {
-        preview.alpha = 1f; preview.translationX = 0f; preview.translationY = 0f
-        preview.scaleX = 1f; preview.scaleY = 1f
-    }
-
-    private fun previewDetail(): String {
-        val sub = 5
-        val index = (previewLevel + sub - 1) / sub
-        val gain = -6f * (index * sub - previewLevel) / sub
-        return VolumeOverlay.detailText(this, VolumeEngine.Output(index, gain))
-    }
-
     private fun setText(id: Int, text: String) {
         findViewById<Button>(id).text = text
     }
@@ -188,9 +149,30 @@ class OverlaySettingsActivity : Activity() {
     private fun onOff(b: Boolean) = getString(if (b) R.string.on else R.string.off)
 
     companion object {
-        private const val PREVIEW_MAX = 75
-        private const val PREVIEW_START = 40
-        private const val PREVIEW_STEPS = 4
+        /** Cycles system colour (Android 12+) → palette colours → system colour. */
+        fun nextColor(s: OverlaySettings): OverlaySettings = when {
+            s.useSystemColor -> s.copy(useSystemColor = false, colorIndex = 0)
+            s.colorIndex >= OverlaySettings.PALETTE.size - 1 ->
+                if (GlassSupport.hasSystemColors) s.copy(useSystemColor = true) else s.copy(colorIndex = 0)
+            else -> s.copy(colorIndex = s.colorIndex + 1)
+        }
+
+        fun colorName(context: android.content.Context, s: OverlaySettings): String =
+            if (s.useSystemColor && GlassSupport.hasSystemColors) context.getString(R.string.color_system)
+            else context.resources.getStringArray(R.array.color_names)[s.colorIndex]
+
+        fun themeName(t: OverlaySettings.Theme) = when (t) {
+            OverlaySettings.Theme.DARK -> R.string.theme_dark
+            OverlaySettings.Theme.LIGHT -> R.string.theme_light
+            OverlaySettings.Theme.SYSTEM -> R.string.theme_system
+        }
+
+        fun glassName(g: OverlaySettings.Glass) = when (g) {
+            OverlaySettings.Glass.OFF -> R.string.glass_off
+            OverlaySettings.Glass.LIGHT -> R.string.glass_light
+            OverlaySettings.Glass.MEDIUM -> R.string.glass_medium
+            OverlaySettings.Glass.STRONG -> R.string.glass_strong
+        }
 
         fun gravityOf(p: OverlaySettings.Position): Int {
             val h = when (p.horizontal) { -1 -> Gravity.START; 1 -> Gravity.END; else -> Gravity.CENTER_HORIZONTAL }

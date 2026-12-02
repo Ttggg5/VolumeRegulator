@@ -1,0 +1,139 @@
+package com.volumeregulator
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.volumeregulator.phone.HomeActions
+import com.volumeregulator.phone.HomeState
+import com.volumeregulator.phone.PhoneAppearanceScreen
+import com.volumeregulator.phone.PhoneHomeScreen
+import com.volumeregulator.phone.PhoneTheme
+
+/** Phone UI (Material 3, Compose). The TV keeps using [MainActivity]. */
+class PhoneActivity : ComponentActivity() {
+    private lateinit var controller: VolumeController
+    private lateinit var store: OverlaySettingsStore
+
+    private var homeState by mutableStateOf(HomeState())
+    private var overlaySettings by mutableStateOf(OverlaySettings.PHONE_DEFAULTS)
+    private var glassAvailable by mutableStateOf(false)
+
+    private val listener: () -> Unit = { refresh() }
+
+    private val actions = object : HomeActions {
+        override fun setEnabled(on: Boolean) { controller.enabled = on }
+        override fun setLevel(level: Int) = controller.moveTo(level)
+        override fun step(delta: Int) { controller.step(delta) }
+        override fun setSubSteps(n: Int) { if (n != controller.subSteps) controller.subSteps = n }
+        override fun setStepDb(db: Float) { if (db != controller.stepDb) controller.stepDb = db }
+        override fun setMode(mode: GlobalEffects.Mode) { if (mode != controller.effectMode) controller.effectMode = mode }
+        override fun testAttenuation() = controller.testAttenuation()
+        override fun setCompare(side: VolumeController.CompareSide?) = controller.setCompare(side)
+        override fun openAccessibility() {
+            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        override fun openAppInfo() {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            }
+        }
+        override fun openAppearance() { appearanceOpen = true }
+    }
+    private var appearanceOpen by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        controller = VolumeController.get(this)
+        store = OverlaySettingsStore(this)
+        overlaySettings = store.load()
+        appearanceOpen = savedInstanceState?.getBoolean(KEY_APPEARANCE) ?: false
+
+        setContent {
+            PhoneTheme {
+                BackHandler(enabled = appearanceOpen) { appearanceOpen = false }
+                AnimatedContent(
+                    targetState = appearanceOpen,
+                    transitionSpec = {
+                        if (targetState) {
+                            (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
+                        } else {
+                            fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                        }
+                    },
+                    label = "screen",
+                ) { appearance ->
+                    if (appearance) {
+                        PhoneAppearanceScreen(
+                            settings = overlaySettings,
+                            glassAvailable = glassAvailable,
+                            hasSystemColors = GlassSupport.hasSystemColors,
+                            onChange = ::saveOverlay,
+                            onReset = { saveOverlay(store.defaults) },
+                            onBack = { appearanceOpen = false },
+                        )
+                    } else {
+                        PhoneHomeScreen(homeState, actions)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_APPEARANCE, appearanceOpen)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller.addListener(listener)
+        controller.syncWithSystem()
+        glassAvailable = GlassSupport.isAvailable(this)
+        refresh()
+    }
+
+    override fun onPause() {
+        controller.endCompare()
+        controller.removeListener(listener)
+        super.onPause()
+    }
+
+    private fun saveOverlay(s: OverlaySettings) {
+        overlaySettings = s.clamped()
+        store.save(overlaySettings)
+    }
+
+    private fun refresh() {
+        val serviceEnabled = VolumeKeyService.isEnabled(this)
+        homeState = HomeState.from(
+            controller,
+            serviceEnabled = serviceEnabled,
+            needsRestrictedStep = !serviceEnabled && Build.VERSION.SDK_INT >= 33,
+        )
+    }
+
+    companion object {
+        private const val KEY_APPEARANCE = "appearance_open"
+
+        fun isTv(context: android.content.Context) =
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+}

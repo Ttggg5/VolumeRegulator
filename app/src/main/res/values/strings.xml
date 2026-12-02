@@ -79,4 +79,15 @@
     <string name="speed_fast">快</string>
     <string name="speed_normal">一般</string>
     <string name="speed_slow">慢</string>
+    <string name="overlay_theme">明暗：%1$s ▸</string>
+    <string name="overlay_glass">毛玻璃：%1$s ▸</string>
+    <string name="glass_unsupported">此裝置目前不支援即時模糊（Android 12 以上且系統開啟時才有），會改用半透明效果。</string>
+    <string name="color_system">系統主題色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_system">跟隨系統</string>
+    <string name="glass_off">關</string>
+    <string name="glass_light">弱</string>
+    <string name="glass_medium">中</string>
+    <string name="glass_strong">強</string>
 </resources>

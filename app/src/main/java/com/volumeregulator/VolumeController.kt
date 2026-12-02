@@ -148,6 +148,28 @@ class VolumeController private constructor(context: Context) {
         apply()
     }
 
+    /** Selects a calibration side directly (phone UI); null leaves calibration. */
+    fun setCompare(side: CompareSide?) {
+        if (side == null) return endCompare()
+        val maxIndex = audio.getStreamMaxVolume(STREAM)
+        if (!enabled || maxIndex < 2) return
+        if (compareSide == null) {
+            syncWithSystem()
+            compareIndex = currentOutput.systemIndex.coerceIn(2, maxIndex)
+        }
+        compareSide = side
+        apply()
+    }
+
+    /** Sets an absolute fine level (phone slider). */
+    fun moveTo(newLevel: Int) {
+        endCompare()
+        val clamped = engine.clamp(newLevel)
+        if (clamped == level && audio.getStreamVolume(STREAM) == currentOutput.systemIndex) return
+        level = clamped
+        apply()
+    }
+
     /** Leaves calibration and restores the normal volume. */
     fun endCompare() {
         if (compareSide == null) return

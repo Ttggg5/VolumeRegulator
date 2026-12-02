@@ -60,6 +60,25 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
 
+        <Button
+            android:id="@+id/cycle_theme"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <Button
+            android:id="@+id/cycle_glass"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/glass_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/glass_unsupported"
+            android:textColor="#FDD663"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <include
             android:id="@+id/row_bg_alpha"
             layout="@layout/stepper_row" />

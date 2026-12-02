@@ -5,6 +5,10 @@ import android.content.Context
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.content.res.Configuration
+import android.os.Build
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -29,6 +33,25 @@ class VolumeBarView @JvmOverloads constructor(
             field = value
             applyColors()
             requestLayout()
+            invalidate()
+        }
+
+    /**
+     * True when hosted in its own overlay window: no outer shadow margin, so the
+     * window (and its background blur) matches the visible shape exactly.
+     */
+    var inWindow: Boolean = false
+        set(value) {
+            field = value
+            applyColors()
+            requestLayout()
+        }
+
+    /** True when the window behind is really blurred (cross-window blur available). */
+    var realBlur: Boolean = false
+        set(value) {
+            field = value
+            applyColors()
             invalidate()
         }
 
@@ -61,8 +84,10 @@ class VolumeBarView @JvmOverloads constructor(
     }
     private val rect = RectF()   // scratch rect for tracks
     private val bounds = RectF() // content box inside the shadow margin
-    private val pillRect = RectF()
     private val path = Path()
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var light = false
 
     init {
         // Software layer so shadows and the glow blur render.
@@ -101,23 +126,75 @@ class VolumeBarView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    /** Whether the bar uses the light theme right now. */
+    fun isLight(): Boolean = when (settings.theme) {
+        OverlaySettings.Theme.LIGHT -> true
+        OverlaySettings.Theme.DARK -> false
+        OverlaySettings.Theme.SYSTEM ->
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** Accent colour: the system (Material You) accent when chosen and available. */
+    fun accentColor(): Int {
+        val s = settings
+        if (s.useSystemColor && Build.VERSION.SDK_INT >= 31) {
+            return context.getColor(
+                if (isLight()) android.R.color.system_accent1_600 else android.R.color.system_accent1_200
+            )
+        }
+        val c = s.paletteColor
+        // Pastel palette colours are too faint on a light background: darken them.
+        return if (isLight()) blend(c, Color.BLACK, 0.35f) else c
+    }
+
     private fun applyColors() {
-        val accent = settings.accentColor
-        val alpha = (settings.backgroundAlpha / 100f * 255).roundToInt()
-        bgPaint.color = Color.argb(alpha, 0x20, 0x21, 0x24)
-        bgPaint.setShadowLayer(SHADOW_DP * density, 0f, 2 * density, Color.argb(alpha / 2, 0, 0, 0))
-        trackPaint.color = Color.argb(0x40, 0xFF, 0xFF, 0xFF)
+        light = isLight()
+        val accent = accentColor()
+        val glass = settings.glass != OverlaySettings.Glass.OFF
+        var alphaPct = settings.backgroundAlpha / 100f
+        if (glass && realBlur) alphaPct *= 0.6f // the blur already separates the bar from the content
+        val alpha = (alphaPct * 255).roundToInt()
+        val (r, g, b) = if (light) Triple(0xF8, 0xF9, 0xFA) else Triple(0x20, 0x21, 0x24)
+        bgPaint.color = Color.argb(alpha, r, g, b)
+        if (inWindow) bgPaint.clearShadowLayer()
+        else bgPaint.setShadowLayer(SHADOW_DP * density, 0f, 2 * density, Color.argb(alpha / 2, 0, 0, 0))
+        val fg = if (light) 0xFF202124.toInt() else Color.WHITE
+        trackPaint.color = if (light) Color.argb(0x26, 0, 0, 0) else Color.argb(0x40, 0xFF, 0xFF, 0xFF)
         fillPaint.color = accent
         glowPaint.color = accent
         glowPaint.maskFilter = BlurMaskFilter(6 * density, BlurMaskFilter.Blur.NORMAL)
-        iconPaint.color = Color.WHITE
-        iconStroke.color = Color.WHITE
-        textPaint.color = Color.WHITE
-        detailPaint.color = Color.argb(0xB3, 0xFF, 0xFF, 0xFF)
+        iconPaint.color = fg
+        iconStroke.color = fg
+        textPaint.color = fg
+        detailPaint.color = if (light) Color.argb(0xB3, 0x20, 0x21, 0x24) else Color.argb(0xB3, 0xFF, 0xFF, 0xFF)
+        borderPaint.color = if (light) Color.argb(0x1F, 0, 0, 0) else Color.argb(0x2E, 0xFF, 0xFF, 0xFF)
+        borderPaint.strokeWidth = density
     }
 
-    // Outer margin so the shadow / glow is not clipped.
-    private val margin get() = SHADOW_DP * density * 1.5f
+    /** Corner radius of the visible shape, for the overlay window background / blur. */
+    fun cornerRadiusPx(): Float = when (settings.style) {
+        OverlaySettings.Style.CARD -> dp(22f)
+        OverlaySettings.Style.MINIMAL -> if (settings.showDetail) dp(18f) else dp(16f)
+        OverlaySettings.Style.VERTICAL -> dp(30f)
+    }
+
+    /** Draws the background shape, plus the glass border and highlight when enabled. */
+    private fun drawBackground(canvas: Canvas, box: RectF, radius: Float) {
+        canvas.drawRoundRect(box, radius, radius, bgPaint)
+        if (settings.glass == OverlaySettings.Glass.OFF) return
+        val top = if (light) Color.argb(0x40, 0xFF, 0xFF, 0xFF) else Color.argb(0x1A, 0xFF, 0xFF, 0xFF)
+        highlightPaint.shader = LinearGradient(
+            0f, box.top, 0f, box.top + box.height() * 0.6f,
+            top, Color.TRANSPARENT, Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(box, radius, radius, highlightPaint)
+        val inset = borderPaint.strokeWidth / 2
+        rect.set(box.left + inset, box.top + inset, box.right - inset, box.bottom - inset)
+        canvas.drawRoundRect(rect, radius - inset, radius - inset, borderPaint)
+    }
+
+    // Outer margin so the shadow / glow is not clipped (none inside an overlay window).
+    private val margin get() = if (inWindow) 0f else SHADOW_DP * density * 1.5f
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val s = settings
@@ -125,7 +202,7 @@ class VolumeBarView @JvmOverloads constructor(
             OverlaySettings.Style.CARD ->
                 dp(320f) to dp(if (s.showDetail) 76f else 60f)
             OverlaySettings.Style.MINIMAL ->
-                dp(260f) to dp(if (s.showDetail) 50f else 32f)
+                dp(260f) to dp(if (s.showDetail) 52f else 32f)
             OverlaySettings.Style.VERTICAL ->
                 dp(60f) to dp(240f)
         }
@@ -134,7 +211,11 @@ class VolumeBarView @JvmOverloads constructor(
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             width = minOf(width, MeasureSpec.getSize(widthMeasureSpec))
         }
-        setMeasuredDimension(width, (h + 2 * margin).roundToInt())
+        var height = (h + 2 * margin).roundToInt()
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            height = minOf(height, MeasureSpec.getSize(heightMeasureSpec))
+        }
+        setMeasuredDimension(width, height)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -151,7 +232,7 @@ class VolumeBarView @JvmOverloads constructor(
 
     private fun drawCard(canvas: Canvas, box: RectF) {
         val s = settings
-        canvas.drawRoundRect(box, dp(22f), dp(22f), bgPaint)
+        drawBackground(canvas, box, cornerRadiusPx())
 
         val padH = dp(20f)
         val rowCenterY = if (s.showDetail) box.top + dp(30f) else box.centerY()
@@ -181,12 +262,13 @@ class VolumeBarView @JvmOverloads constructor(
 
     private fun drawMinimal(canvas: Canvas, box: RectF) {
         val s = settings
-        val pill = pillRect.apply { set(box.left, box.top, box.right, box.top + dp(32f)) }
-        canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, bgPaint)
+        val withDetail = s.showDetail && detail.isNotEmpty()
+        drawBackground(canvas, box, cornerRadiusPx())
 
-        val cy = pill.centerY()
-        var left = pill.left + dp(14f)
-        var right = pill.right - dp(14f)
+        // Bar row (and the detail line below it, inside the same pill).
+        val cy = if (withDetail) box.top + dp(17f) else box.centerY()
+        var left = box.left + dp(14f)
+        var right = box.right - dp(14f)
         if (s.showIcon) {
             val size = dp(16f)
             drawSpeaker(canvas, left, cy - size / 2, size)
@@ -201,18 +283,16 @@ class VolumeBarView @JvmOverloads constructor(
         }
         drawHorizontalTrack(canvas, left, right, cy, dp(4f), glow = true)
 
-        if (s.showDetail && detail.isNotEmpty()) {
+        if (withDetail) {
             detailPaint.textSize = sp(11f)
-            detailPaint.textAlign = Paint.Align.CENTER
-            detailPaint.setShadowLayer(3 * density, 0f, density, Color.BLACK)
-            canvas.drawText(detail, pill.centerX(), box.bottom - dp(3f), detailPaint)
-            detailPaint.clearShadowLayer()
+            detailPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(detail, left, box.bottom - dp(10f), detailPaint)
         }
     }
 
     private fun drawVertical(canvas: Canvas, box: RectF) {
         val s = settings
-        canvas.drawRoundRect(box, box.width() / 2, box.width() / 2, bgPaint)
+        drawBackground(canvas, box, cornerRadiusPx())
 
         var top = box.top + dp(18f)
         var bottom = box.bottom - dp(18f)
@@ -282,6 +362,12 @@ class VolumeBarView @JvmOverloads constructor(
 
     companion object {
         private const val SHADOW_DP = 8f
+
+        private fun blend(from: Int, to: Int, t: Float): Int = Color.rgb(
+            (Color.red(from) + (Color.red(to) - Color.red(from)) * t).roundToInt(),
+            (Color.green(from) + (Color.green(to) - Color.green(from)) * t).roundToInt(),
+            (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t).roundToInt(),
+        )
         private const val VALUE_ANIMATION_MS = 180L
     }
 }
