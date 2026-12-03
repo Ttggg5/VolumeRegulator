@@ -39,9 +39,6 @@ class TvActivity : ComponentActivity() {
         override fun openAccessibility() = openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         override fun openAppInfo() = Unit
         override fun openAppearance() = Unit
-        override fun setKeyMode(mode: VolumeController.KeyMode) {
-            if (mode != controller.keyMode) controller.keyMode = mode
-        }
         override fun setOverlay(s: OverlaySettings) {
             store.save(s.clamped())
             state = state.copy(overlay = s.clamped())

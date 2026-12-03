@@ -25,8 +25,6 @@ data class HomeState(
     val compareSide: VolumeController.CompareSide? = null,
     val compareIndex: Int = 2,
     val compareDb: Float = 6f,
-    val keyMode: VolumeController.KeyMode = VolumeController.KeyMode.AUTO,
-    val effectiveKeyMode: VolumeController.KeyMode = VolumeController.KeyMode.INTERCEPT,
 ) {
     val percent: Int get() = if (maxLevel == 0) 0 else Math.round(level * 100f / maxLevel)
 
@@ -56,8 +54,6 @@ data class HomeState(
                 compareSide = c.compareSide,
                 compareIndex = c.compareIndex,
                 compareDb = engine.stepSizeDb(stepIndex),
-                keyMode = c.keyMode,
-                effectiveKeyMode = c.effectiveKeyMode,
             )
         }
     }

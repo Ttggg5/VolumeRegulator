@@ -85,7 +85,6 @@ data class TvState(
 )
 
 interface TvActions : HomeActions {
-    fun setKeyMode(mode: VolumeController.KeyMode)
     fun setOverlay(s: OverlaySettings)
     fun resetOverlay()
     fun checkUpdate()
@@ -254,16 +253,6 @@ private fun VolumePage(state: TvState, actions: TvActions, focus: FocusRequester
                     supporting = "◀ ▶ 一次調整一個細段", enabled = h.enabled,
                 )
             }
-            if (h.serviceEnabled && h.enabled && h.effectiveKeyMode == VolumeController.KeyMode.FOLLOW) {
-                item {
-                    TvActionRow(
-                        "跟隨系統音量模式", onClick = {},
-                        supporting = "Google TV 不允許 App 攔截音量鍵，所以由系統先調一格，App 再換算成一個細段。" +
-                            "系統的音量條仍會出現。可在「音效」頁更改。",
-                        trailing = null,
-                    )
-                }
-            }
             item {
                 TvSwitchRow("啟用微調", h.enabled, actions::setEnabled,
                     supporting = "關閉時音量鍵交還給系統")
@@ -382,21 +371,6 @@ private fun EffectPage(h: HomeState, actions: TvActions, focus: FocusRequester) 
                         h.mode == GlobalEffects.Mode.SESSIONS -> "個別播放器：${h.sessionCount} 個"
                         h.effectOk -> "✔ 全域音效已掛上"
                         else -> "✘ 全域音效掛載失敗 ${h.effectError ?: ""}"
-                    },
-                )
-            }
-            item {
-                TvChoiceRow(
-                    "音量鍵處理方式",
-                    listOf(
-                        VolumeController.KeyMode.AUTO to "自動",
-                        VolumeController.KeyMode.FOLLOW to "跟隨系統音量",
-                        VolumeController.KeyMode.INTERCEPT to "攔截按鍵",
-                    ),
-                    h.keyMode, actions::setKeyMode,
-                    supporting = when (h.effectiveKeyMode) {
-                        VolumeController.KeyMode.FOLLOW -> "目前：跟隨系統音量（Google TV 適用）"
-                        else -> "目前：攔截按鍵（Google TV 上通常收不到按鍵）"
                     },
                 )
             }
