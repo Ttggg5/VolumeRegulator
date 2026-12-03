@@ -26,6 +26,8 @@ class PhoneScreensSnapshotTest {
         override fun setSubSteps(n: Int) = Unit
         override fun setStepDb(db: Float) = Unit
         override fun setMode(mode: GlobalEffects.Mode) = Unit
+        override fun setVolumeMode(mode: VolumeModes.Mode) = Unit
+        override fun setFixedDb(db: Float) = Unit
         override fun testAttenuation() = Unit
         override fun setCompare(side: VolumeController.CompareSide?) = Unit
         override fun openAccessibility() = Unit
@@ -47,6 +49,15 @@ class PhoneScreensSnapshotTest {
     @Test fun homeLight() {
         dark(false)
         paparazzi.snapshot { PhoneTheme(dark = false, dynamic = false) { PhoneHomeScreen(state, noop) } }
+    }
+
+    @Test fun homeFixedMode() {
+        dark(false)
+        paparazzi.snapshot {
+            PhoneTheme(dark = false, dynamic = false) {
+                PhoneHomeScreen(state.copy(volumeMode = VolumeModes.Mode.FIXED, fixedDb = -12f), noop)
+            }
+        }
     }
 
     @Test fun homeDarkSetup() {

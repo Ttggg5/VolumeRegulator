@@ -65,6 +65,29 @@ class VolumeController private constructor(context: Context) {
             apply()
         }
 
+    private val isTv = app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+
+    /** Fine tuning (intercept keys) or the fallback that lowers the whole output. */
+    var modeSetting: VolumeModes.Setting =
+        runCatching { VolumeModes.Setting.valueOf(prefs.getString(KEY_VOLUME_MODE, null)!!) }
+            .getOrDefault(VolumeModes.Setting.AUTO)
+        set(value) {
+            compareSide = null
+            field = value
+            prefs.edit().putString(KEY_VOLUME_MODE, value.name).apply()
+            apply()
+        }
+
+    val mode: VolumeModes.Mode get() = VolumeModes.resolve(modeSetting, isTv)
+
+    /** Attenuation of the whole output in FIXED mode (−40..0 dB). */
+    var fixedAttenuationDb: Float = VolumeModes.clampDb(prefs.getFloat(KEY_FIXED_DB, VolumeModes.DEFAULT_DB))
+        set(value) {
+            field = VolumeModes.clampDb(value)
+            prefs.edit().putFloat(KEY_FIXED_DB, field).apply()
+            apply()
+        }
+
     var level: Int = prefs.getInt(KEY_LEVEL, -1)
         private set(value) {
             field = value
@@ -135,7 +158,7 @@ class VolumeController private constructor(context: Context) {
      */
     fun toggleCompare() {
         val maxIndex = audio.getStreamMaxVolume(STREAM)
-        if (!enabled || maxIndex < 2) return
+        if (!enabled || maxIndex < 2 || mode == VolumeModes.Mode.FIXED) return
         compareSide = when (compareSide) {
             null -> {
                 syncWithSystem()
@@ -151,6 +174,7 @@ class VolumeController private constructor(context: Context) {
     /** Selects a calibration side directly (phone UI); null leaves calibration. */
     fun setCompare(side: CompareSide?) {
         if (side == null) return endCompare()
+        if (mode == VolumeModes.Mode.FIXED) return
         val maxIndex = audio.getStreamMaxVolume(STREAM)
         if (!enabled || maxIndex < 2) return
         if (compareSide == null) {
@@ -163,6 +187,7 @@ class VolumeController private constructor(context: Context) {
 
     /** Sets an absolute fine level (phone slider). */
     fun moveTo(newLevel: Int) {
+        if (mode == VolumeModes.Mode.FIXED) return
         endCompare()
         val clamped = engine.clamp(newLevel)
         if (clamped == level && audio.getStreamVolume(STREAM) == currentOutput.systemIndex) return
@@ -179,6 +204,7 @@ class VolumeController private constructor(context: Context) {
 
     /** Moves the volume by [fineSteps] fine steps. Returns the new level. */
     fun step(fineSteps: Int): Int {
+        if (mode == VolumeModes.Mode.FIXED) return level
         endCompare()
         syncWithSystem()
         level = engine.clamp(level + fineSteps)
@@ -213,6 +239,13 @@ class VolumeController private constructor(context: Context) {
 
     private fun apply() {
         if (!enabled) {
+            effects.setGain(0f)
+            notifyChanged()
+            return
+        }
+        if (mode == VolumeModes.Mode.FIXED) {
+            // The system keeps its volume steps; only the whole output is lowered.
+            effects.setGain(fixedAttenuationDb)
             notifyChanged()
             return
         }
@@ -275,6 +308,8 @@ class VolumeController private constructor(context: Context) {
         private const val KEY_STEP_DB = "step_db"
         private const val KEY_MODE = "effect_mode"
         private const val KEY_LEVEL = "level"
+        private const val KEY_VOLUME_MODE = "volume_mode"
+        private const val KEY_FIXED_DB = "fixed_db"
 
         private val OUTPUT_PRIORITY = listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

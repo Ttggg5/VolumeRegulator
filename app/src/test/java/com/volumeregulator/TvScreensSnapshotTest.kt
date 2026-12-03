@@ -34,6 +34,8 @@ class TvScreensSnapshotTest {
         override fun setSubSteps(n: Int) = Unit
         override fun setStepDb(db: Float) = Unit
         override fun setMode(mode: GlobalEffects.Mode) = Unit
+        override fun setVolumeMode(mode: VolumeModes.Mode) = Unit
+        override fun setFixedDb(db: Float) = Unit
         override fun testAttenuation() = Unit
         override fun setCompare(side: VolumeController.CompareSide?) = Unit
         override fun openAccessibility() = Unit
@@ -65,6 +67,7 @@ class TvScreensSnapshotTest {
         ), 0,
     )
     @Test fun volumeFineTuningOff() = snap(state.copy(home = state.home.copy(enabled = false)), 0)
+    @Test fun volumeFixedMode() = snap(state.copy(home = state.home.copy(volumeMode = VolumeModes.Mode.FIXED, fixedDb = -12f)), 0)
     @Test fun tuning() = snap(state, 1)
     @Test fun calibration() = snap(state.copy(home = state.home.copy(compareSide = VolumeController.CompareSide.UPPER, compareIndex = 9)), 1, calibrating = true)
     @Test fun appearance() = snap(state.copy(overlay = OverlaySettings(style = OverlaySettings.Style.SEGMENTED, useSystemColor = false)), 3)

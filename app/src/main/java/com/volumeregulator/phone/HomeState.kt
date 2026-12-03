@@ -2,6 +2,7 @@ package com.volumeregulator.phone
 
 import com.volumeregulator.GlobalEffects
 import com.volumeregulator.VolumeController
+import com.volumeregulator.VolumeModes
 
 /** Snapshot of everything the phone home screen shows. */
 data class HomeState(
@@ -25,6 +26,9 @@ data class HomeState(
     val compareSide: VolumeController.CompareSide? = null,
     val compareIndex: Int = 2,
     val compareDb: Float = 6f,
+    val modeSetting: VolumeModes.Setting = VolumeModes.Setting.AUTO,
+    val volumeMode: VolumeModes.Mode = VolumeModes.Mode.FINE,
+    val fixedDb: Float = VolumeModes.DEFAULT_DB,
 ) {
     val percent: Int get() = if (maxLevel == 0) 0 else Math.round(level * 100f / maxLevel)
 
@@ -54,6 +58,9 @@ data class HomeState(
                 compareSide = c.compareSide,
                 compareIndex = c.compareIndex,
                 compareDb = engine.stepSizeDb(stepIndex),
+                modeSetting = c.modeSetting,
+                volumeMode = c.mode,
+                fixedDb = c.fixedAttenuationDb,
             )
         }
     }
@@ -67,6 +74,9 @@ interface HomeActions {
     fun setSubSteps(n: Int)
     fun setStepDb(db: Float)
     fun setMode(mode: GlobalEffects.Mode)
+    /** Fine tuning or the fixed overall attenuation. */
+    fun setVolumeMode(mode: VolumeModes.Mode)
+    fun setFixedDb(db: Float)
     fun testAttenuation()
     fun setCompare(side: VolumeController.CompareSide?)
     fun openAccessibility()

@@ -47,6 +47,11 @@ class PhoneActivity : ComponentActivity() {
         override fun setSubSteps(n: Int) { if (n != controller.subSteps) controller.subSteps = n }
         override fun setStepDb(db: Float) { if (db != controller.stepDb) controller.stepDb = db }
         override fun setMode(mode: GlobalEffects.Mode) { if (mode != controller.effectMode) controller.effectMode = mode }
+        override fun setVolumeMode(mode: VolumeModes.Mode) {
+            val setting = if (mode == VolumeModes.Mode.FIXED) VolumeModes.Setting.FIXED else VolumeModes.Setting.FINE
+            if (controller.mode != mode || controller.modeSetting != setting) controller.modeSetting = setting
+        }
+        override fun setFixedDb(db: Float) { if (db != controller.fixedAttenuationDb) controller.fixedAttenuationDb = db }
         override fun testAttenuation() = controller.testAttenuation()
         override fun setCompare(side: VolumeController.CompareSide?) = controller.setCompare(side)
         override fun openAccessibility() {

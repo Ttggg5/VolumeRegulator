@@ -29,6 +29,7 @@ class VolumeKeyService : AccessibilityService() {
             showOverlay()
         }
         Diagnostics.serviceState(this, true)
+        Diagnostics.event(this, "mode ${controller.mode}, fixed ${controller.fixedAttenuationDb} dB")
     }
 
     // ---- Hold to repeat (accessibility only sees the first DOWN and the UP). ----
@@ -62,6 +63,11 @@ class VolumeKeyService : AccessibilityService() {
         }
         if (!controller.enabled) {
             if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: fine tuning is off")
+            return false
+        }
+        if (controller.mode == VolumeModes.Mode.FIXED && repeatKey == 0) {
+            // Fallback mode: the system handles the keys; the whole output is just lowered.
+            if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: fixed mode")
             return false
         }
         when (event.action) {

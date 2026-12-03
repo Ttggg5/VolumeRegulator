@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.volumeregulator.GlobalEffects
 import com.volumeregulator.VolumeController
+import com.volumeregulator.VolumeModes
 import com.volumeregulator.update.UpdateManager
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -103,8 +104,13 @@ fun PhoneHomeScreen(
                 item { UpdateCard(update, updates) }
             }
             if (!state.serviceEnabled) item { SetupCard(state, actions) }
-            item { VolumeCard(state, actions) }
-            item { FineTuneCard(state, actions, onCalibrate = { calibrating = true }) }
+            item { ModeCard(state, actions) }
+            if (state.volumeMode == VolumeModes.Mode.FIXED) {
+                item { FixedCard(state, actions) }
+            } else {
+                item { VolumeCard(state, actions) }
+                item { FineTuneCard(state, actions, onCalibrate = { calibrating = true }) }
+            }
             item { EffectCard(state, actions) }
             item { AppearanceRow(actions) }
             if (updates != null) item { AboutCard(update, updates, version, lastError, events, serviceStatus) }
@@ -242,6 +248,67 @@ private fun VolumeCard(state: HomeState, actions: HomeActions) {
                     shape = CircleShape,
                 ) { Text("+", fontSize = 24.sp) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeCard(state: HomeState, actions: HomeActions) {
+    Card {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("模式", style = MaterialTheme.typography.titleMedium)
+            val modes = listOf(VolumeModes.Mode.FINE to "細段微調", VolumeModes.Mode.FIXED to "整體降低")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { i, (mode, label) ->
+                    SegmentedButton(
+                        selected = state.volumeMode == mode,
+                        onClick = { actions.setVolumeMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                    ) { Text(label) }
+                }
+            }
+            Text(
+                if (state.volumeMode == VolumeModes.Mode.FIXED) {
+                    "音量鍵交給系統處理、不顯示音量條；只把整體音量固定降低。"
+                } else {
+                    "攔截音量鍵，把每一格系統音量再細分。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FixedCard(state: HomeState, actions: HomeActions) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(20.dp)) {
+            Text("整體降低", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(
+                String.format(Locale.US, "%.0f dB", state.fixedDb),
+                fontSize = 56.sp,
+                fontWeight = FontWeight.Light,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Slider(
+                value = -state.fixedDb,
+                onValueChange = { actions.setFixedDb(-it.roundToInt().toFloat()) },
+                valueRange = 0f..-VolumeModes.MIN_DB,
+                enabled = state.enabled,
+            )
+            Row {
+                Text("0 dB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Spacer(Modifier.weight(1f))
+                Text("−40 dB（最小聲）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Text(
+                "需要保持無障礙服務開啟，降低效果才會持續。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }

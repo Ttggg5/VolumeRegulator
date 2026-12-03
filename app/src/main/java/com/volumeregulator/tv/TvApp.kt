@@ -65,6 +65,7 @@ import com.volumeregulator.OverlaySettings.Theme
 import com.volumeregulator.PreviewPlayer
 import com.volumeregulator.StyleNames
 import com.volumeregulator.VolumeController
+import com.volumeregulator.VolumeModes
 import com.volumeregulator.phone.HomeActions
 import com.volumeregulator.phone.HomeState
 import com.volumeregulator.ui.BarPreview
@@ -204,19 +205,31 @@ private fun RowsList(
 @Composable
 private fun VolumePage(state: TvState, actions: TvActions, focus: FocusRequester) {
     val h = state.home
+    val fixed = h.volumeMode == VolumeModes.Mode.FIXED
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-            Text("音量", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${h.percent}", fontSize = 120.sp, fontWeight = FontWeight.Light)
-                Text("%", fontSize = 40.sp, modifier = Modifier.padding(bottom = 24.dp, start = 4.dp))
+            if (fixed) {
+                Text("整體降低", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(String.format(Locale.US, "%.0f", h.fixedDb), fontSize = 120.sp, fontWeight = FontWeight.Light)
+                    Text("dB", fontSize = 40.sp, modifier = Modifier.padding(bottom = 24.dp, start = 8.dp))
+                }
+                Text("音量鍵由系統處理，整體輸出固定降低", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(16.dp))
+                LevelBar(-h.fixedDb / -VolumeModes.MIN_DB, Modifier.fillMaxWidth(0.9f).height(10.dp))
+            } else {
+                Text("音量", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${h.percent}", fontSize = 120.sp, fontWeight = FontWeight.Light)
+                    Text("%", fontSize = 40.sp, modifier = Modifier.padding(bottom = 24.dp, start = 4.dp))
+                }
+                Text(
+                    String.format(Locale.US, "第 %d / %d 格  ·  %+.1f dB  ·  細段 %d / %d", h.systemIndex, h.maxIndex, h.gainDb, h.level, h.maxLevel),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(16.dp))
+                LevelBar(h.percent / 100f, Modifier.fillMaxWidth(0.9f).height(10.dp))
             }
-            Text(
-                String.format(Locale.US, "第 %d / %d 格  ·  %+.1f dB  ·  細段 %d / %d", h.systemIndex, h.maxIndex, h.gainDb, h.level, h.maxLevel),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(16.dp))
-            LevelBar(h.percent / 100f, Modifier.fillMaxWidth(0.9f).height(10.dp))
         }
         RowsList(Modifier.weight(0.58f).fillMaxHeight(), centered = true) {
             if (state.update is UpdateManager.State.Available) {
@@ -230,32 +243,55 @@ private fun VolumePage(state: TvState, actions: TvActions, focus: FocusRequester
             if (h.serviceEnabled && !h.enabled) {
                 item {
                     TvActionRow(
-                        "微調已關閉，音量鍵交給系統處理", onClick = { actions.setEnabled(true) },
+                        if (fixed) "已關閉，目前不降低音量" else "微調已關閉，音量鍵交給系統處理",
+                        onClick = { actions.setEnabled(true) },
                         modifier = Modifier.focusRequester(focus),
-                        supporting = "按 OK 開啟微調", trailing = "開啟",
+                        supporting = "按 OK 開啟", trailing = "開啟",
                     )
                 }
             }
             if (!h.serviceEnabled) {
                 item {
                     TvActionRow(
-                        "開啟音量鍵服務", onClick = actions::openAccessibility,
+                        "開啟音量微調服務", onClick = actions::openAccessibility,
                         modifier = Modifier.focusRequester(focus),
-                        supporting = "到「設定 > 系統 > 無障礙」開啟「音量微調」，遙控器的音量鍵才會改用細段調整",
+                        supporting = "到「設定 > 系統 > 無障礙」開啟「音量微調」；兩種模式都需要它保持開啟",
+                    )
+                }
+            }
+            val mainFocus = if (h.serviceEnabled && h.enabled) Modifier.focusRequester(focus) else Modifier
+            if (fixed) {
+                item {
+                    TvValueRow(
+                        "整體降低", String.format(Locale.US, "%.0f dB", h.fixedDb),
+                        onDecrease = { actions.setFixedDb(h.fixedDb - 1f) },
+                        onIncrease = { actions.setFixedDb(h.fixedDb + 1f) },
+                        modifier = mainFocus,
+                        supporting = "◀ 更小聲   ▶ 更大聲（每次 1 dB，0 到 −40 dB）", enabled = h.enabled,
+                    )
+                }
+            } else {
+                item {
+                    TvValueRow(
+                        "音量", "${h.level} / ${h.maxLevel}",
+                        onDecrease = { actions.step(-1) }, onIncrease = { actions.step(1) },
+                        modifier = mainFocus,
+                        supporting = "◀ ▶ 一次調整一個細段", enabled = h.enabled,
                     )
                 }
             }
             item {
-                TvValueRow(
-                    "音量", "${h.level} / ${h.maxLevel}",
-                    onDecrease = { actions.step(-1) }, onIncrease = { actions.step(1) },
-                    modifier = if (h.serviceEnabled && h.enabled) Modifier.focusRequester(focus) else Modifier,
-                    supporting = "◀ ▶ 一次調整一個細段", enabled = h.enabled,
+                TvChoiceRow(
+                    "模式",
+                    listOf(VolumeModes.Mode.FINE to "細段微調", VolumeModes.Mode.FIXED to "整體降低"),
+                    h.volumeMode, actions::setVolumeMode,
+                    supporting = if (fixed) "音量鍵交給系統、不顯示音量條（Google TV 建議使用）"
+                    else "攔截音量鍵細分音量（Google TV 收不到音量鍵）",
                 )
             }
             item {
-                TvSwitchRow("啟用微調", h.enabled, actions::setEnabled,
-                    supporting = "關閉時音量鍵交還給系統")
+                TvSwitchRow("啟用", h.enabled, actions::setEnabled,
+                    supporting = if (fixed) "關閉時不降低音量" else "關閉時音量鍵交還給系統")
             }
         }
     }
@@ -273,6 +309,19 @@ private fun LevelBar(fraction: Float, modifier: Modifier) {
 
 @Composable
 private fun TuningPage(h: HomeState, actions: TvActions, focus: FocusRequester, onCalibrate: () -> Unit) {
+    if (h.volumeMode == VolumeModes.Mode.FIXED) {
+        Column {
+            PageTitle("微調與校準", "目前是「整體降低」模式，這些設定只在「細段微調」模式使用")
+            RowsList(Modifier.fillMaxWidth(0.7f)) {
+                item {
+                    TvActionRow("改用細段微調", onClick = { actions.setVolumeMode(VolumeModes.Mode.FINE) },
+                        modifier = Modifier.focusRequester(focus),
+                        supporting = "需要能攔截音量鍵（Google TV 通常不行）", trailing = null)
+                }
+            }
+        }
+        return
+    }
     Column {
         PageTitle("微調與校準", "把每一個系統格再細分；藍牙耳機請先校準每格音量差")
         RowsList(Modifier.fillMaxWidth(0.7f)) {
