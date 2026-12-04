@@ -13,7 +13,10 @@ import android.util.Log
  *    AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION. Only covers players
  *    that send that broadcast.
  */
-class GlobalEffects {
+class GlobalEffects(
+    /** Called (on any thread) when an effect lost control or was switched off by the system. */
+    private val onLost: (String) -> Unit = {},
+) {
     enum class Mode { GLOBAL, SESSIONS }
 
     private val effects = mutableMapOf<Int, DynamicsProcessing>()
@@ -33,6 +36,19 @@ class GlobalEffects {
         mode = newMode
         releaseAll()
         when (newMode) {
+            Mode.GLOBAL -> attach(GLOBAL_SESSION)
+            Mode.SESSIONS -> knownSessions.forEach { attach(it) }
+        }
+    }
+
+    /**
+     * Releases every effect and creates them again with the current gain. Needed when
+     * the audio output was closed and reopened (TV standby, Bluetooth reconnect): the old
+     * effects stay on the old output and no longer change anything.
+     */
+    fun reattach() {
+        releaseAll()
+        when (mode) {
             Mode.GLOBAL -> attach(GLOBAL_SESSION)
             Mode.SESSIONS -> knownSessions.forEach { attach(it) }
         }
@@ -72,6 +88,8 @@ class GlobalEffects {
                 false,    // limiter
             ).build()
             val dp = DynamicsProcessing(Int.MAX_VALUE, sessionId, config)
+            dp.setControlStatusListener { _, granted -> if (!granted) onLost("control lost (session $sessionId)") }
+            dp.setEnableStatusListener { _, enabled -> if (!enabled) onLost("effect disabled (session $sessionId)") }
             effects[sessionId] = dp
             apply(dp)
             lastError = null

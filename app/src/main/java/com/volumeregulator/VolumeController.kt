@@ -22,7 +22,11 @@ class VolumeController private constructor(context: Context) {
     private val audio = app.getSystemService(AudioManager::class.java)
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
-    val effects = GlobalEffects()
+    val effects = GlobalEffects { reason ->
+        // Callbacks can arrive while the controller is still starting up.
+        if (::watchdog.isInitialized) watchdog.onEffectLost(reason)
+    }
+    private lateinit var watchdog: EffectWatchdog
 
     private val listeners = mutableSetOf<() -> Unit>()
 
@@ -134,6 +138,8 @@ class VolumeController private constructor(context: Context) {
     init {
         registerSessionReceiver()
         effects.setMode(effectMode)
+        watchdog = EffectWatchdog(app) { reason -> reapplyEffects(reason) }
+        runCatching { watchdog.start() }.onFailure { Diagnostics.record(app, "effect watchdog", it) }
         syncWithSystem()
         if (enabled) apply()
     }
@@ -200,6 +206,20 @@ class VolumeController private constructor(context: Context) {
         if (compareSide == null) return
         compareSide = null
         apply()
+    }
+
+    /**
+     * Rebuilds the audio effects and applies the current attenuation again (after
+     * standby, an output change or when the system took an effect away).
+     */
+    fun reapplyEffects(reason: String) {
+        try {
+            effects.reattach()
+            if (enabled) apply() else effects.setGain(0f)
+            Diagnostics.event(app, "reattach: $reason (${effects.lastError ?: "ok"})")
+        } catch (e: Exception) {
+            Diagnostics.record(app, "reattach", e)
+        }
     }
 
     /** Moves the volume by [fineSteps] fine steps. Returns the new level. */
