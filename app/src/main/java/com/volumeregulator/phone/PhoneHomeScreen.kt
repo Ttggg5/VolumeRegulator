@@ -104,6 +104,7 @@ fun PhoneHomeScreen(
                 item { UpdateCard(update, updates) }
             }
             if (!state.serviceEnabled) item { SetupCard(state, actions) }
+            if (state.enabled && !state.deviceAllowed) item { PausedCard() }
             item { ModeCard(state, actions) }
             if (state.volumeMode == VolumeModes.Mode.FIXED) {
                 item { FixedCard(state, actions) }
@@ -111,6 +112,7 @@ fun PhoneHomeScreen(
                 item { VolumeCard(state, actions) }
                 item { FineTuneCard(state, actions, onCalibrate = { calibrating = true }) }
             }
+            item { DevicesCard(state, actions) }
             item { EffectCard(state, actions) }
             item { AppearanceRow(actions) }
             if (updates != null) item { AboutCard(update, updates, version, lastError, events, serviceStatus) }
@@ -247,6 +249,62 @@ private fun VolumeCard(state: HomeState, actions: HomeActions) {
                     modifier = Modifier.size(48.dp),
                     shape = CircleShape,
                 ) { Text("+", fontSize = 24.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PausedCard() {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("已暫停", style = MaterialTheme.typography.titleMedium)
+            Text("目前輸出不是指定的藍牙裝置；指定的裝置連上後會自動啟用。", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun DevicesCard(state: HomeState, actions: HomeActions) {
+    Card {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("藍牙裝置", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "只在指定的藍牙裝置連線時啟用",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = state.deviceRuleOn, onCheckedChange = actions::setDeviceRule)
+            }
+            if (state.deviceRuleOn) {
+                if (state.allowedDevices.isEmpty()) {
+                    Text("清單是空的：在下方加入目前連線的裝置。", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+                state.allowedDevices.forEach { name ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val connected = name in state.connectedBt
+                        Text((if (connected) "● " else "○ ") + name, style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f))
+                        TextButton(onClick = { actions.removeDevice(name) }) { Text("移除") }
+                    }
+                }
+                val addable = state.connectedBt.filter { it !in state.allowedDevices }
+                if (state.connectedBt.isEmpty()) {
+                    Text("目前沒有連線的藍牙音訊裝置。", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                addable.forEach { name ->
+                    OutlinedButton(onClick = { actions.addDevice(name) }) { Text("加入目前裝置：$name") }
+                }
             }
         }
     }

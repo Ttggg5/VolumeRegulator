@@ -35,7 +35,7 @@ class VolumeController private constructor(context: Context) {
             compareSide = null
             field = value
             prefs.edit().putBoolean(KEY_ENABLED, value).apply()
-            if (value) apply() else effects.setGain(0f)
+            apply()
             notifyChanged()
         }
 
@@ -92,6 +92,53 @@ class VolumeController private constructor(context: Context) {
             apply()
         }
 
+    // ---- "Only with these Bluetooth devices" ----
+
+    var deviceRuleOn: Boolean = prefs.getBoolean(KEY_DEVICE_RULE, false)
+        set(value) {
+            field = value
+            prefs.edit().putBoolean(KEY_DEVICE_RULE, value).apply()
+            onOutputsChanged("rule ${if (value) "on" else "off"}")
+        }
+
+    var allowedDevices: Set<String> = prefs.getStringSet(KEY_DEVICES, emptySet())?.toSet() ?: emptySet()
+        private set(value) {
+            field = value
+            prefs.edit().putStringSet(KEY_DEVICES, value).apply()
+            onOutputsChanged("device list changed")
+        }
+
+    fun addDevice(name: String) { allowedDevices = allowedDevices + DeviceGate.normalize(name) }
+    fun removeDevice(name: String) { allowedDevices = allowedDevices - name }
+
+    /** Names of the connected Bluetooth audio outputs. */
+    fun connectedBluetoothNames(): List<String> =
+        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .filter { it.type in BLUETOOTH_OUTPUTS }
+            .map { it.productName?.toString().orEmpty() }
+            .filter { it.isNotBlank() }
+            .distinct()
+
+    /** Whether the device rule currently allows the app to act (true when the rule is off). */
+    val deviceAllowed: Boolean
+        get() = DeviceGate.isActive(deviceRuleOn, allowedDevices, connectedBluetoothNames())
+
+    /** The user's switch and the device rule together. */
+    val active: Boolean get() = enabled && deviceAllowed
+
+    private var lastDeviceAllowed: Boolean? = null
+
+    /** Outputs changed (Bluetooth connected / disconnected): re-evaluate the device rule. */
+    fun onOutputsChanged(reason: String) {
+        val allowed = deviceAllowed
+        if (deviceRuleOn && allowed != lastDeviceAllowed) {
+            Diagnostics.event(app, "device gate: ${if (allowed) "on" else "off"} ($reason; ${connectedBluetoothNames().joinToString().ifEmpty { "no Bluetooth" }})")
+        }
+        lastDeviceAllowed = allowed
+        if (!allowed) compareSide = null
+        apply()
+    }
+
     var level: Int = prefs.getInt(KEY_LEVEL, -1)
         private set(value) {
             field = value
@@ -131,17 +178,19 @@ class VolumeController private constructor(context: Context) {
                 AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> effects.onSessionOpened(session)
                 AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> effects.onSessionClosed(session)
             }
-            if (enabled) apply() else notifyChanged()
+            apply()
         }
     }
 
     init {
         registerSessionReceiver()
         effects.setMode(effectMode)
-        watchdog = EffectWatchdog(app) { reason -> reapplyEffects(reason) }
+        watchdog = EffectWatchdog(app, onOutputsChanged = { reason -> onOutputsChanged(reason) }) { reason ->
+            reapplyEffects(reason)
+        }
         runCatching { watchdog.start() }.onFailure { Diagnostics.record(app, "effect watchdog", it) }
         syncWithSystem()
-        if (enabled) apply()
+        apply()
     }
 
     // Player apps send these broadcasts, so the receiver must be exported.
@@ -164,7 +213,7 @@ class VolumeController private constructor(context: Context) {
      */
     fun toggleCompare() {
         val maxIndex = audio.getStreamMaxVolume(STREAM)
-        if (!enabled || maxIndex < 2 || mode == VolumeModes.Mode.FIXED) return
+        if (!active || maxIndex < 2 || mode == VolumeModes.Mode.FIXED) return
         compareSide = when (compareSide) {
             null -> {
                 syncWithSystem()
@@ -182,7 +231,7 @@ class VolumeController private constructor(context: Context) {
         if (side == null) return endCompare()
         if (mode == VolumeModes.Mode.FIXED) return
         val maxIndex = audio.getStreamMaxVolume(STREAM)
-        if (!enabled || maxIndex < 2) return
+        if (!active || maxIndex < 2) return
         if (compareSide == null) {
             syncWithSystem()
             compareIndex = currentOutput.systemIndex.coerceIn(2, maxIndex)
@@ -215,7 +264,7 @@ class VolumeController private constructor(context: Context) {
     fun reapplyEffects(reason: String) {
         try {
             effects.reattach()
-            if (enabled) apply() else effects.setGain(0f)
+            apply()
             Diagnostics.event(app, "reattach: $reason (${effects.lastError ?: "ok"})")
         } catch (e: Exception) {
             Diagnostics.record(app, "reattach", e)
@@ -249,7 +298,7 @@ class VolumeController private constructor(context: Context) {
         effects.setGain(db)
         notifyChanged()
         handler.postDelayed({
-            if (enabled) apply() else effects.setGain(0f)
+            apply()
             notifyChanged()
         }, durationMs)
     }
@@ -258,7 +307,7 @@ class VolumeController private constructor(context: Context) {
     fun removeListener(l: () -> Unit) { listeners -= l }
 
     private fun apply() {
-        if (!enabled) {
+        if (!active) {
             effects.setGain(0f)
             notifyChanged()
             return
@@ -328,8 +377,17 @@ class VolumeController private constructor(context: Context) {
         private const val KEY_STEP_DB = "step_db"
         private const val KEY_MODE = "effect_mode"
         private const val KEY_LEVEL = "level"
+        private const val KEY_DEVICE_RULE = "device_rule"
+        private const val KEY_DEVICES = "devices"
         private const val KEY_VOLUME_MODE = "volume_mode"
         private const val KEY_FIXED_DB = "fixed_db"
+
+        private val BLUETOOTH_OUTPUTS = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_HEARING_AID,
+        )
 
         private val OUTPUT_PRIORITY = listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

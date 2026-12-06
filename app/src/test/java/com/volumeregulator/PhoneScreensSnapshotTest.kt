@@ -28,6 +28,9 @@ class PhoneScreensSnapshotTest {
         override fun setMode(mode: GlobalEffects.Mode) = Unit
         override fun setVolumeMode(mode: VolumeModes.Mode) = Unit
         override fun setFixedDb(db: Float) = Unit
+        override fun setDeviceRule(on: Boolean) = Unit
+        override fun addDevice(name: String) = Unit
+        override fun removeDevice(name: String) = Unit
         override fun testAttenuation() = Unit
         override fun setCompare(side: VolumeController.CompareSide?) = Unit
         override fun openAccessibility() = Unit
@@ -56,6 +59,20 @@ class PhoneScreensSnapshotTest {
         paparazzi.snapshot {
             PhoneTheme(dark = false, dynamic = false) {
                 PhoneHomeScreen(state.copy(volumeMode = VolumeModes.Mode.FIXED, fixedDb = -12f), noop)
+            }
+        }
+    }
+
+    @Test fun homeDevicesPaused() {
+        dark(false)
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4200))
+        paparazzi.snapshot {
+            PhoneTheme(dark = false, dynamic = false) {
+                PhoneHomeScreen(
+                    state.copy(volumeMode = VolumeModes.Mode.FIXED, deviceRuleOn = true, allowedDevices = listOf("WH-1000XM5"),
+                        connectedBt = listOf("JBL Flip 6"), deviceAllowed = false),
+                    noop,
+                )
             }
         }
     }

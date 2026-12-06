@@ -240,6 +240,14 @@ private fun VolumePage(state: TvState, actions: TvActions, focus: FocusRequester
                     )
                 }
             }
+            if (h.serviceEnabled && h.enabled && !h.deviceAllowed) {
+                item {
+                    TvActionRow(
+                        "已暫停：目前輸出不是指定的藍牙裝置", onClick = {},
+                        supporting = "指定的裝置連上後會自動啟用（設定在「音效」頁）", trailing = null,
+                    )
+                }
+            }
             if (h.serviceEnabled && !h.enabled) {
                 item {
                     TvActionRow(
@@ -422,6 +430,35 @@ private fun EffectPage(h: HomeState, actions: TvActions, focus: FocusRequester) 
                         else -> "✘ 全域音效掛載失敗 ${h.effectError ?: ""}"
                     },
                 )
+            }
+            item {
+                TvSwitchRow(
+                    "只在指定的藍牙裝置連線時啟用", h.deviceRuleOn, actions::setDeviceRule,
+                    supporting = when {
+                        !h.deviceRuleOn -> "關閉：任何輸出都啟用"
+                        h.deviceAllowed -> "✔ 指定的裝置已連線"
+                        else -> "目前不是指定的裝置，已暫停"
+                    },
+                )
+            }
+            if (h.deviceRuleOn) {
+                h.allowedDevices.forEach { name ->
+                    item {
+                        var confirm by remember(name) { mutableStateOf(false) }
+                        TvActionRow(
+                            (if (name in h.connectedBt) "● " else "○ ") + name,
+                            onClick = { if (confirm) actions.removeDevice(name) else confirm = true },
+                            supporting = if (confirm) "再按一次 OK 移除" else if (name in h.connectedBt) "已連線" else "未連線",
+                            trailing = if (confirm) "移除" else null,
+                        )
+                    }
+                }
+                h.connectedBt.filter { it !in h.allowedDevices }.forEach { name ->
+                    item { TvActionRow("加入目前裝置：$name", onClick = { actions.addDevice(name) }, trailing = "加入") }
+                }
+                if (h.connectedBt.isEmpty()) {
+                    item { TvActionRow("目前沒有連線的藍牙音訊裝置", onClick = {}, trailing = null) }
+                }
             }
             item {
                 TvActionRow("測試：降低 20 dB", onClick = actions::testAttenuation,

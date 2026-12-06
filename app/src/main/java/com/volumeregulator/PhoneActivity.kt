@@ -52,6 +52,9 @@ class PhoneActivity : ComponentActivity() {
             if (controller.mode != mode || controller.modeSetting != setting) controller.modeSetting = setting
         }
         override fun setFixedDb(db: Float) { if (db != controller.fixedAttenuationDb) controller.fixedAttenuationDb = db }
+        override fun setDeviceRule(on: Boolean) { if (on != controller.deviceRuleOn) controller.deviceRuleOn = on }
+        override fun addDevice(name: String) = controller.addDevice(name)
+        override fun removeDevice(name: String) = controller.removeDevice(name)
         override fun testAttenuation() = controller.testAttenuation()
         override fun setCompare(side: VolumeController.CompareSide?) = controller.setCompare(side)
         override fun openAccessibility() {

@@ -36,6 +36,9 @@ class TvScreensSnapshotTest {
         override fun setMode(mode: GlobalEffects.Mode) = Unit
         override fun setVolumeMode(mode: VolumeModes.Mode) = Unit
         override fun setFixedDb(db: Float) = Unit
+        override fun setDeviceRule(on: Boolean) = Unit
+        override fun addDevice(name: String) = Unit
+        override fun removeDevice(name: String) = Unit
         override fun testAttenuation() = Unit
         override fun setCompare(side: VolumeController.CompareSide?) = Unit
         override fun openAccessibility() = Unit
@@ -68,6 +71,9 @@ class TvScreensSnapshotTest {
     )
     @Test fun volumeFineTuningOff() = snap(state.copy(home = state.home.copy(enabled = false)), 0)
     @Test fun volumeFixedMode() = snap(state.copy(home = state.home.copy(volumeMode = VolumeModes.Mode.FIXED, fixedDb = -12f)), 0)
+    @Test fun effectWithDevices() = snap(
+        state.copy(home = state.home.copy(deviceRuleOn = true, allowedDevices = listOf("WH-1000XM5"), connectedBt = listOf("JBL Flip 6"), deviceAllowed = false)), 2,
+    )
     @Test fun tuning() = snap(state, 1)
     @Test fun calibration() = snap(state.copy(home = state.home.copy(compareSide = VolumeController.CompareSide.UPPER, compareIndex = 9)), 1, calibrating = true)
     @Test fun appearance() = snap(state.copy(overlay = OverlaySettings(style = OverlaySettings.Style.SEGMENTED, useSystemColor = false)), 3)

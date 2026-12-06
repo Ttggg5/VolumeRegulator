@@ -65,6 +65,10 @@ class VolumeKeyService : AccessibilityService() {
             if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: fine tuning is off")
             return false
         }
+        if (!controller.deviceAllowed && repeatKey == 0) {
+            if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: device not in list")
+            return false
+        }
         if (controller.mode == VolumeModes.Mode.FIXED && repeatKey == 0) {
             // Fallback mode: the system handles the keys; the whole output is just lowered.
             if (event.action == KeyEvent.ACTION_DOWN) Diagnostics.event(this, "key to system: fixed mode")

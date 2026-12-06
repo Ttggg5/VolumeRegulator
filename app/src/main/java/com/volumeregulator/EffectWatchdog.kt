@@ -21,6 +21,8 @@ import com.volumeregulator.ReattachScheduler.Event
  */
 class EffectWatchdog(
     private val context: Context,
+    /** Called right away when an output device is added or removed. */
+    private val onOutputsChanged: (String) -> Unit = {},
     private val rebuild: (String) -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -46,11 +48,17 @@ class EffectWatchdog(
                 initialDevicesSeen = true
                 return
             }
-            if (added.any { it.isSink }) schedule(Event.DEVICE_CHANGED, "output added")
+            if (added.any { it.isSink }) {
+                onOutputsChanged("output added")
+                schedule(Event.DEVICE_CHANGED, "output added")
+            }
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            if (removed.any { it.isSink }) schedule(Event.DEVICE_CHANGED, "output removed")
+            if (removed.any { it.isSink }) {
+                onOutputsChanged("output removed")
+                schedule(Event.DEVICE_CHANGED, "output removed")
+            }
         }
     }
 

@@ -29,6 +29,11 @@ data class HomeState(
     val modeSetting: VolumeModes.Setting = VolumeModes.Setting.AUTO,
     val volumeMode: VolumeModes.Mode = VolumeModes.Mode.FINE,
     val fixedDb: Float = VolumeModes.DEFAULT_DB,
+    val deviceRuleOn: Boolean = false,
+    val allowedDevices: List<String> = emptyList(),
+    val connectedBt: List<String> = emptyList(),
+    /** False when the device rule is on and no listed device is connected. */
+    val deviceAllowed: Boolean = true,
 ) {
     val percent: Int get() = if (maxLevel == 0) 0 else Math.round(level * 100f / maxLevel)
 
@@ -61,6 +66,10 @@ data class HomeState(
                 modeSetting = c.modeSetting,
                 volumeMode = c.mode,
                 fixedDb = c.fixedAttenuationDb,
+                deviceRuleOn = c.deviceRuleOn,
+                allowedDevices = c.allowedDevices.sorted(),
+                connectedBt = c.connectedBluetoothNames(),
+                deviceAllowed = c.deviceAllowed,
             )
         }
     }
@@ -77,6 +86,9 @@ interface HomeActions {
     /** Fine tuning or the fixed overall attenuation. */
     fun setVolumeMode(mode: VolumeModes.Mode)
     fun setFixedDb(db: Float)
+    fun setDeviceRule(on: Boolean)
+    fun addDevice(name: String)
+    fun removeDevice(name: String)
     fun testAttenuation()
     fun setCompare(side: VolumeController.CompareSide?)
     fun openAccessibility()
