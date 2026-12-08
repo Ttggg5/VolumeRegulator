@@ -48,14 +48,14 @@ class EffectWatchdog(
                 initialDevicesSeen = true
                 return
             }
-            if (added.any { it.isSink }) {
+            if (added.any { it.isSink && OutputTypes.isAudioOutput(it.type) }) {
                 onOutputsChanged("output added")
                 schedule(Event.DEVICE_CHANGED, "output added")
             }
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            if (removed.any { it.isSink }) {
+            if (removed.any { it.isSink && OutputTypes.isAudioOutput(it.type) }) {
                 onOutputsChanged("output removed")
                 schedule(Event.DEVICE_CHANGED, "output removed")
             }

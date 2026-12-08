@@ -263,6 +263,14 @@ class VolumeController private constructor(context: Context) {
      */
     fun reapplyEffects(reason: String) {
         try {
+            // A lost / disabled report may be stale: only rebuild if an effect is really unhealthy.
+            if (reason.startsWith("control lost") || reason.startsWith("effect disabled")) {
+                if (effects.isHealthy()) {
+                    apply()
+                    Diagnostics.event(app, "reattach skipped: $reason, effects healthy")
+                    return
+                }
+            }
             effects.reattach()
             apply()
             Diagnostics.event(app, "reattach: $reason (${effects.lastError ?: "ok"})")

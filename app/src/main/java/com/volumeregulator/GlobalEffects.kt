@@ -34,24 +34,48 @@ class GlobalEffects(
 
     fun setMode(newMode: Mode) {
         mode = newMode
-        releaseAll()
-        when (newMode) {
-            Mode.GLOBAL -> attach(GLOBAL_SESSION)
-            Mode.SESSIONS -> knownSessions.forEach { attach(it) }
-        }
+        rebuild()
     }
 
     /**
-     * Releases every effect and creates them again with the current gain. Needed when
-     * the audio output was closed and reopened (TV standby, Bluetooth reconnect): the old
-     * effects stay on the old output and no longer change anything.
+     * Creates the effects again with the current gain. Needed when the audio output was
+     * closed and reopened (TV standby, Bluetooth reconnect): the old effects stay on the
+     * old output and no longer change anything.
+     *
+     * Make before break: the new effects are attenuating before the old ones are released,
+     * so there is never a moment without attenuation (which was heard as a short loud burst).
      */
-    fun reattach() {
-        releaseAll()
-        when (mode) {
-            Mode.GLOBAL -> attach(GLOBAL_SESSION)
-            Mode.SESSIONS -> knownSessions.forEach { attach(it) }
+    fun reattach() = rebuild()
+
+    /** True when every effect still has control and is enabled. */
+    fun isHealthy(): Boolean = effects.values.all { dp ->
+        runCatching { dp.hasControl() && dp.enabled }.getOrDefault(false)
+    }
+
+    private fun rebuild() {
+        val old = effects.toMap()
+        // The old effects lose control to the new ones: that is expected, not a loss.
+        old.values.forEach { dp ->
+            runCatching {
+                dp.setControlStatusListener(null)
+                dp.setEnableStatusListener(null)
+            }
         }
+        effects.clear()
+        val targets = when (mode) {
+            Mode.GLOBAL -> listOf(GLOBAL_SESSION)
+            Mode.SESSIONS -> knownSessions.toList()
+        }
+        for (session in targets) {
+            val fresh = create(session)
+            if (fresh != null) {
+                effects[session] = fresh
+            } else {
+                // Keep the old effect rather than leaving the session without attenuation.
+                old[session]?.let { effects[session] = it; listen(session, it) }
+            }
+        }
+        old.forEach { (session, dp) -> if (effects[session] !== dp) runCatching { dp.release() } }
     }
 
     fun onSessionOpened(sessionId: Int) {
@@ -78,25 +102,33 @@ class GlobalEffects(
 
     private fun attach(sessionId: Int) {
         if (effects.containsKey(sessionId)) return
-        try {
-            val config = DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                2,     // channel count
-                false, 0, // pre-EQ
-                false, 0, // multi-band compressor
-                false, 0, // post-EQ
-                false,    // limiter
-            ).build()
-            val dp = DynamicsProcessing(Int.MAX_VALUE, sessionId, config)
-            dp.setControlStatusListener { _, granted -> if (!granted) onLost("control lost (session $sessionId)") }
-            dp.setEnableStatusListener { _, enabled -> if (!enabled) onLost("effect disabled (session $sessionId)") }
-            effects[sessionId] = dp
-            apply(dp)
-            lastError = null
-        } catch (e: Exception) {
-            lastError = "${e.javaClass.simpleName}: ${e.message}"
-            Log.w(TAG, "Cannot attach effect to session $sessionId", e)
-        }
+        create(sessionId)?.let { effects[sessionId] = it }
+    }
+
+    /** A new effect that is already attenuating (gain set before it is enabled), or null. */
+    private fun create(sessionId: Int): DynamicsProcessing? = try {
+        val config = DynamicsProcessing.Config.Builder(
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2,     // channel count
+            false, 0, // pre-EQ
+            false, 0, // multi-band compressor
+            false, 0, // post-EQ
+            false,    // limiter
+        ).build()
+        val dp = DynamicsProcessing(Int.MAX_VALUE, sessionId, config)
+        apply(dp)
+        listen(sessionId, dp)
+        lastError = null
+        dp
+    } catch (e: Exception) {
+        lastError = "${e.javaClass.simpleName}: ${e.message}"
+        Log.w(TAG, "Cannot attach effect to session $sessionId", e)
+        null
+    }
+
+    private fun listen(sessionId: Int, dp: DynamicsProcessing) {
+        dp.setControlStatusListener { _, granted -> if (!granted) onLost("control lost (session $sessionId)") }
+        dp.setEnableStatusListener { _, enabled -> if (!enabled) onLost("effect disabled (session $sessionId)") }
     }
 
     private fun apply(dp: DynamicsProcessing) {
