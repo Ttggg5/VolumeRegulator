@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated: volume knob with a fine scale (app icon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M70.26,37.74L74.86,33.14M74.07,39.95L78.16,37.08M76.20,43.65L80.74,41.53M76.22,48.05L82.49,46.36M78.41,51.86L83.39,51.43M78.41,56.14L83.39,56.57M76.22,59.95L82.49,61.64M76.20,64.35L80.74,66.47M74.07,68.05L78.16,70.92M70.26,70.26L74.86,74.86" android:strokeColor="#59000000"
+        android:strokeWidth="2.2" android:strokeLineCap="round" />
+    <path android:pathData="M37.74,70.26L33.14,74.86M33.93,68.05L29.84,70.92M31.80,64.35L27.26,66.47M31.78,59.95L25.51,61.64M29.59,56.14L24.61,56.57M29.59,51.86L24.61,51.43M31.78,48.05L25.51,46.36M31.80,43.65L27.26,41.53M33.93,39.95L29.84,37.08M37.74,37.74L33.14,33.14M39.95,33.93L37.08,29.84M43.65,31.80L41.53,27.26M48.05,31.78L46.36,25.51M51.86,29.59L51.43,24.61M56.14,29.59L56.57,24.61M59.95,31.78L61.64,25.51M64.35,31.80L66.47,27.26M68.05,33.93L70.92,29.84" android:strokeColor="#FF000000"
+        android:strokeWidth="2.2" android:strokeLineCap="round" />
+    <!-- Knob as a ring with the pointer, so it reads in a single colour. -->
+    <path android:pathData="M38.70,54.00a15.30,15.30 0 1,0 30.60,0a15.30,15.30 0 1,0 -30.60,0Z" android:strokeColor="#FF000000" android:strokeWidth="2.4" />
+    <path android:pathData="M57.62,45.40a2.40,2.40 0 1,0 4.80,0a2.40,2.40 0 1,0 -4.80,0Z" android:fillColor="#FF000000" />
+</vector>
