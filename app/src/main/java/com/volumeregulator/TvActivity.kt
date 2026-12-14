@@ -39,6 +39,7 @@ class TvActivity : ComponentActivity() {
             if (controller.mode != mode || controller.modeSetting != setting) controller.modeSetting = setting
         }
         override fun setFixedDb(db: Float) { if (db != controller.fixedAttenuationDb) controller.fixedAttenuationDb = db }
+        override fun reapplyEffects() = controller.reapplyEffects("manual", force = true)
         override fun setDeviceRule(on: Boolean) { if (on != controller.deviceRuleOn) controller.deviceRuleOn = on }
         override fun addDevice(name: String) = controller.addDevice(name)
         override fun removeDevice(name: String) = controller.removeDevice(name)

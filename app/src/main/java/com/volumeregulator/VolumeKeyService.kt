@@ -154,6 +154,7 @@ class VolumeKeyService : AccessibilityService() {
 
     override fun onDestroy() {
         stopRepeat()
+        if (::controller.isInitialized) controller.releaseMuteGuard()
         overlay?.removeNow()
         overlay = null
         super.onDestroy()

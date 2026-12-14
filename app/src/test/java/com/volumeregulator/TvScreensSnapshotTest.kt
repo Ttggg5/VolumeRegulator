@@ -37,6 +37,7 @@ class TvScreensSnapshotTest {
         override fun setVolumeMode(mode: VolumeModes.Mode) = Unit
         override fun setFixedDb(db: Float) = Unit
         override fun setDeviceRule(on: Boolean) = Unit
+        override fun reapplyEffects() = Unit
         override fun addDevice(name: String) = Unit
         override fun removeDevice(name: String) = Unit
         override fun testAttenuation() = Unit

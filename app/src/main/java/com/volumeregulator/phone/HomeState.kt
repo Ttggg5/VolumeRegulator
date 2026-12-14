@@ -87,6 +87,8 @@ interface HomeActions {
     fun setVolumeMode(mode: VolumeModes.Mode)
     fun setFixedDb(db: Float)
     fun setDeviceRule(on: Boolean)
+    /** Rebuild the audio effects (if the attenuation stopped working). */
+    fun reapplyEffects()
     fun addDevice(name: String)
     fun removeDevice(name: String)
     fun testAttenuation()

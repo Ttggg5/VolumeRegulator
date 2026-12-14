@@ -33,9 +33,11 @@ class VolumeController private constructor(context: Context) {
     var enabled: Boolean = prefs.getBoolean(KEY_ENABLED, true)
         set(value) {
             compareSide = null
+            val turnedOn = value && !field
             field = value
             prefs.edit().putBoolean(KEY_ENABLED, value).apply()
-            apply()
+            // Turning it back on rebuilds the effects, in case the old one went stale.
+            if (turnedOn) reapplyEffects("switched on", force = true) else apply()
             notifyChanged()
         }
 
@@ -261,22 +263,46 @@ class VolumeController private constructor(context: Context) {
      * Rebuilds the audio effects and applies the current attenuation again (after
      * standby, an output change or when the system took an effect away).
      */
-    fun reapplyEffects(reason: String) {
+    fun reapplyEffects(reason: String, force: Boolean = false) {
         try {
             // A lost / disabled report may be stale: only rebuild if an effect is really unhealthy.
-            if (reason.startsWith("control lost") || reason.startsWith("effect disabled")) {
+            if (!force && (reason.startsWith("control lost") || reason.startsWith("effect disabled"))) {
                 if (effects.isHealthy()) {
                     apply()
                     Diagnostics.event(app, "reattach skipped: $reason, effects healthy")
                     return
                 }
             }
-            effects.reattach()
-            apply()
-            Diagnostics.event(app, "reattach: $reason (${effects.lastError ?: "ok"})")
+            val guard = MuteGuard.shouldMute(audio.isStreamMute(STREAM))
+            if (guard) {
+                audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_MUTE, 0)
+                muteGuardActive = true
+            }
+            try {
+                effects.reattach()
+                apply()
+            } finally {
+                if (guard) {
+                    handler.removeCallbacks(unmuteRunnable)
+                    handler.postDelayed(unmuteRunnable, MuteGuard.UNMUTE_DELAY_MS)
+                }
+            }
+            Diagnostics.event(app, "reattach (fresh): $reason (${effects.lastError ?: "ok"}${if (guard) ", muted" else ""})")
         } catch (e: Exception) {
             Diagnostics.record(app, "reattach", e)
+            releaseMuteGuard()
         }
+    }
+
+    private var muteGuardActive = false
+    private val unmuteRunnable = Runnable { releaseMuteGuard() }
+
+    /** Undoes the short mute around a rebuild (also called when the service stops). */
+    fun releaseMuteGuard() {
+        handler.removeCallbacks(unmuteRunnable)
+        if (!muteGuardActive) return
+        muteGuardActive = false
+        runCatching { audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_UNMUTE, 0) }
     }
 
     /** Moves the volume by [fineSteps] fine steps. Returns the new level. */

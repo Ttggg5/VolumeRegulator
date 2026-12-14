@@ -461,6 +461,10 @@ private fun EffectPage(h: HomeState, actions: TvActions, focus: FocusRequester) 
                 }
             }
             item {
+                TvActionRow("重新套用音效", onClick = actions::reapplyEffects,
+                    supporting = "降低效果突然沒作用時（例如休眠後）按 OK 重新建立", trailing = null)
+            }
+            item {
                 TvActionRow("測試：降低 20 dB", onClick = actions::testAttenuation,
                     supporting = "播放時按 OK，聲音明顯變小代表有效", trailing = null)
             }

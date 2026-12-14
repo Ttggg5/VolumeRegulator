@@ -39,11 +39,12 @@ class GlobalEffects(
 
     /**
      * Creates the effects again with the current gain. Needed when the audio output was
-     * closed and reopened (TV standby, Bluetooth reconnect): the old effects stay on the
-     * old output and no longer change anything.
+     * closed and reopened (TV standby, Bluetooth reconnect): the old effect stays on the
+     * old output and no longer changes anything.
      *
-     * Make before break: the new effects are attenuating before the old ones are released,
-     * so there is never a moment without attenuation (which was heard as a short loud burst).
+     * The old effects must be released first: Android keeps one effect instance per
+     * session and type, so a new one created while the old exists only joins the same
+     * (stale) instance. The caller guards the short gap (see VolumeController).
      */
     fun reattach() = rebuild()
 
@@ -53,12 +54,12 @@ class GlobalEffects(
     }
 
     private fun rebuild() {
-        val old = effects.toMap()
-        // The old effects lose control to the new ones: that is expected, not a loss.
-        old.values.forEach { dp ->
+        effects.values.forEach { dp ->
             runCatching {
+                // Releasing is ours, not a loss.
                 dp.setControlStatusListener(null)
                 dp.setEnableStatusListener(null)
+                dp.release()
             }
         }
         effects.clear()
@@ -66,16 +67,7 @@ class GlobalEffects(
             Mode.GLOBAL -> listOf(GLOBAL_SESSION)
             Mode.SESSIONS -> knownSessions.toList()
         }
-        for (session in targets) {
-            val fresh = create(session)
-            if (fresh != null) {
-                effects[session] = fresh
-            } else {
-                // Keep the old effect rather than leaving the session without attenuation.
-                old[session]?.let { effects[session] = it; listen(session, it) }
-            }
-        }
-        old.forEach { (session, dp) -> if (effects[session] !== dp) runCatching { dp.release() } }
+        for (session in targets) create(session)?.let { effects[session] = it }
     }
 
     fun onSessionOpened(sessionId: Int) {

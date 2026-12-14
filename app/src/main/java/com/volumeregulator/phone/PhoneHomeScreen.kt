@@ -440,7 +440,10 @@ private fun EffectCard(state: HomeState, actions: HomeActions) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            FilledTonalButton(onClick = actions::testAttenuation) { Text("測試：降低 20 dB") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = actions::testAttenuation) { Text("測試：降低 20 dB") }
+                OutlinedButton(onClick = actions::reapplyEffects) { Text("重新套用音效") }
+            }
             Text(
                 "播放音樂時按測試，聲音明顯變小代表有效；沒變化請切換衰減方式。",
                 style = MaterialTheme.typography.bodySmall,
