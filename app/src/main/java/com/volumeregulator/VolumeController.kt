@@ -273,36 +273,49 @@ class VolumeController private constructor(context: Context) {
                     return
                 }
             }
-            val guard = MuteGuard.shouldMute(audio.isStreamMute(STREAM))
-            if (guard) {
-                audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_MUTE, 0)
-                muteGuardActive = true
+            // Lower the volume to the lowest non-zero step for the short gap (not mute:
+            // some headphones beep at volume 0); restore it afterwards.
+            var guardNote = ""
+            if (guardedIndex < 0) {
+                val current = audio.getStreamVolume(STREAM)
+                val target = VolumeGuard.guardIndex(current, audio.getStreamMinVolume(STREAM), audio.isStreamMute(STREAM))
+                if (target != null) {
+                    guardedIndex = current
+                    audio.setStreamVolume(STREAM, target, 0)
+                    guardNote = ", lowered $current→$target"
+                }
+            } else {
+                guardNote = ", already lowered"
             }
             try {
                 effects.reattach()
-                apply()
+                // apply() runs after the volume is restored (it may set the system step itself).
+                if (guardedIndex < 0) apply()
             } finally {
-                if (guard) {
-                    handler.removeCallbacks(unmuteRunnable)
-                    handler.postDelayed(unmuteRunnable, MuteGuard.UNMUTE_DELAY_MS)
+                if (guardedIndex >= 0) {
+                    handler.removeCallbacks(restoreRunnable)
+                    handler.postDelayed(restoreRunnable, VolumeGuard.RESTORE_DELAY_MS)
                 }
             }
-            Diagnostics.event(app, "reattach (fresh): $reason (${effects.lastError ?: "ok"}${if (guard) ", muted" else ""})")
+            Diagnostics.event(app, "reattach (fresh): $reason (${effects.lastError ?: "ok"}$guardNote)")
         } catch (e: Exception) {
             Diagnostics.record(app, "reattach", e)
-            releaseMuteGuard()
+            releaseVolumeGuard()
         }
     }
 
-    private var muteGuardActive = false
-    private val unmuteRunnable = Runnable { releaseMuteGuard() }
+    /** System step to restore after a rebuild, or -1 when the volume was not lowered. */
+    private var guardedIndex = -1
+    private val restoreRunnable = Runnable { releaseVolumeGuard() }
 
-    /** Undoes the short mute around a rebuild (also called when the service stops). */
-    fun releaseMuteGuard() {
-        handler.removeCallbacks(unmuteRunnable)
-        if (!muteGuardActive) return
-        muteGuardActive = false
-        runCatching { audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_UNMUTE, 0) }
+    /** Restores the volume lowered around a rebuild (also called when the service stops). */
+    fun releaseVolumeGuard() {
+        handler.removeCallbacks(restoreRunnable)
+        val index = guardedIndex
+        if (index < 0) return
+        guardedIndex = -1
+        runCatching { setSystemIndex(index) }
+        apply()
     }
 
     /** Moves the volume by [fineSteps] fine steps. Returns the new level. */
@@ -320,6 +333,8 @@ class VolumeController private constructor(context: Context) {
      * adopt that index as the new level.
      */
     fun syncWithSystem() {
+        // The step is lowered on purpose during an effect rebuild; don't adopt it.
+        if (guardedIndex >= 0) return
         val systemIndex = audio.getStreamVolume(STREAM)
         val e = engine
         if (level < 0 || e.outputFor(level).systemIndex != systemIndex) {
