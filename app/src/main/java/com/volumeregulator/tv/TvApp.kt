@@ -425,6 +425,7 @@ private fun EffectPage(h: HomeState, actions: TvActions, focus: FocusRequester) 
                     h.mode, actions::setMode,
                     modifier = Modifier.focusRequester(focus),
                     supporting = when {
+                        !h.active -> "目前未啟用，沒有掛上音效"
                         h.mode == GlobalEffects.Mode.SESSIONS -> "個別播放器：${h.sessionCount} 個"
                         h.effectOk -> "✔ 全域音效已掛上"
                         else -> "✘ 全域音效掛載失敗 ${h.effectError ?: ""}"

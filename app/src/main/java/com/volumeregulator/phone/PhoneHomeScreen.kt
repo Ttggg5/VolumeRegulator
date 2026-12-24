@@ -433,6 +433,7 @@ private fun EffectCard(state: HomeState, actions: HomeActions) {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     when {
+                        !state.active -> "目前未啟用，沒有掛上音效"
                         state.mode == GlobalEffects.Mode.SESSIONS -> "個別播放器：${state.sessionCount} 個"
                         ok -> "全域音效已掛上"
                         else -> "全域音效掛載失敗 ${state.effectError ?: ""}"

@@ -2,7 +2,7 @@ package com.volumeregulator
 
 /** When to rebuild the audio effects after system events (pure, unit tested). */
 object ReattachScheduler {
-    enum class Event { SCREEN_ON, DREAM_STOPPED, DEVICE_CHANGED, EFFECT_LOST }
+    enum class Event { SCREEN_ON, DREAM_STOPPED, DEVICE_CHANGED, EFFECT_LOST, MANUAL }
 
     /** Pending rebuilds closer than this are merged into one. */
     const val MERGE_WINDOW_MS = 300L
@@ -18,6 +18,7 @@ object ReattachScheduler {
         Event.SCREEN_ON, Event.DREAM_STOPPED -> listOf(0L, 1000L, 5000L)
         Event.DEVICE_CHANGED -> listOf(500L)
         Event.EFFECT_LOST -> listOf(300L)
+        Event.MANUAL -> listOf(0L)
     }
 
     /** Times (uptime ms) to schedule, skipping those within the merge window of pending ones. */

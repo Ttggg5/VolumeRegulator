@@ -30,6 +30,16 @@ class VolumeController private constructor(context: Context) {
 
     private val listeners = mutableSetOf<() -> Unit>()
 
+    // Rebuild state. Declared before init: syncWithSystem() reads it during startup.
+    /** System step to restore after a rebuild, or -1 when the volume was not lowered. */
+    private var guardedIndex = -1
+    /** The step we lowered to; if the volume is something else by then, leave it alone. */
+    private var loweredIndex = -1
+    private val restoreRunnable = Runnable { releaseVolumeGuard() }
+    /** A rebuild waiting for ringing / a call to end. */
+    private var deferred: Pair<ReattachScheduler.Event, String>? = null
+    private val deferredRunnable = Runnable { runDeferred() }
+
     var enabled: Boolean = prefs.getBoolean(KEY_ENABLED, true)
         set(value) {
             compareSide = null
@@ -37,7 +47,11 @@ class VolumeController private constructor(context: Context) {
             field = value
             prefs.edit().putBoolean(KEY_ENABLED, value).apply()
             // Turning it back on rebuilds the effects, in case the old one went stale.
-            if (turnedOn) reapplyEffects("switched on", force = true) else apply()
+            if (turnedOn && active) {
+                reapplyEffects(ReattachScheduler.Event.MANUAL, "switched on")
+            } else {
+                apply()
+            }
             notifyChanged()
         }
 
@@ -138,7 +152,7 @@ class VolumeController private constructor(context: Context) {
         }
         lastDeviceAllowed = allowed
         if (!allowed) compareSide = null
-        apply()
+        applyAutomatic()
     }
 
     var level: Int = prefs.getInt(KEY_LEVEL, -1)
@@ -180,19 +194,49 @@ class VolumeController private constructor(context: Context) {
                 AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> effects.onSessionOpened(session)
                 AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> effects.onSessionClosed(session)
             }
-            apply()
+            applyAutomatic()
         }
     }
 
     init {
         registerSessionReceiver()
         effects.setMode(effectMode)
-        watchdog = EffectWatchdog(app, onOutputsChanged = { reason -> onOutputsChanged(reason) }) { reason ->
-            reapplyEffects(reason)
+        watchdog = EffectWatchdog(app, onOutputsChanged = { reason -> onOutputsChanged(reason) }) { event, reason ->
+            reapplyEffects(event, reason)
         }
         runCatching { watchdog.start() }.onFailure { Diagnostics.record(app, "effect watchdog", it) }
+        logModeChanges()
         syncWithSystem()
         apply()
+    }
+
+    /** Ringing or a call, by the same rule that hands the volume keys to the system. */
+    private val callOngoing: Boolean get() = KeyPolicy.leaveToSystem(audio.mode, audio.isMusicActive)
+
+    private fun audioState() =
+        "mode=${audio.mode} ringer=${audio.ringerMode} media=${audio.getStreamVolume(STREAM)}"
+
+    /** Logs call / ringing changes and runs a waiting rebuild once they are over (Android 12+). */
+    private fun logModeChanges() {
+        if (Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            audio.addOnModeChangedListener(app.mainExecutor) {
+                Diagnostics.event(app, "audio mode: ${audioState()}")
+                if (deferred != null) scheduleDeferred(500L)
+            }
+        }.onFailure { Diagnostics.record(app, "mode listener", it) }
+    }
+
+    private fun scheduleDeferred(delayMs: Long) {
+        handler.removeCallbacks(deferredRunnable)
+        handler.postDelayed(deferredRunnable, delayMs)
+    }
+
+    private fun runDeferred() {
+        val (event, reason) = deferred ?: return
+        if (callOngoing) return scheduleDeferred(DEFER_CHECK_MS)
+        deferred = null
+        reapplyEffects(event, "$reason, after call")
     }
 
     // Player apps send these broadcasts, so the receiver must be exported.
@@ -263,15 +307,30 @@ class VolumeController private constructor(context: Context) {
      * Rebuilds the audio effects and applies the current attenuation again (after
      * standby, an output change or when the system took an effect away).
      */
-    fun reapplyEffects(reason: String, force: Boolean = false) {
+    fun reapplyEffects(event: ReattachScheduler.Event, reason: String) {
         try {
-            // A lost / disabled report may be stale: only rebuild if an effect is really unhealthy.
-            if (!force && (reason.startsWith("control lost") || reason.startsWith("effect disabled"))) {
-                if (effects.isHealthy()) {
-                    apply()
-                    Diagnostics.event(app, "reattach skipped: $reason, effects healthy")
+            when (RebuildPolicy.decide(event, isTv, active, callOngoing)) {
+                RebuildPolicy.Decision.SKIP -> {
+                    Diagnostics.event(app, "reattach skipped: $reason (${audioState()})")
                     return
                 }
+                RebuildPolicy.Decision.DEFER -> {
+                    deferred = event to reason
+                    scheduleDeferred(DEFER_CHECK_MS)
+                    Diagnostics.event(app, "reattach waits for call: $reason (${audioState()})")
+                    return
+                }
+                RebuildPolicy.Decision.NOW -> {
+                    // This rebuild also covers one that was waiting for a call to end.
+                    deferred = null
+                    handler.removeCallbacks(deferredRunnable)
+                }
+            }
+            // A lost / disabled report may be stale: only rebuild if an effect is really unhealthy.
+            if (event == ReattachScheduler.Event.EFFECT_LOST && effects.isHealthy()) {
+                applyAutomatic()
+                Diagnostics.event(app, "reattach skipped: $reason, effects healthy")
+                return
             }
             // Lower the volume to the lowest non-zero step for the short gap (not mute:
             // some headphones beep at volume 0); restore it afterwards.
@@ -281,6 +340,7 @@ class VolumeController private constructor(context: Context) {
                 val target = VolumeGuard.guardIndex(current, audio.getStreamMinVolume(STREAM), audio.isStreamMute(STREAM))
                 if (target != null) {
                     guardedIndex = current
+                    loweredIndex = target
                     audio.setStreamVolume(STREAM, target, 0)
                     guardNote = ", lowered $current→$target"
                 }
@@ -290,23 +350,19 @@ class VolumeController private constructor(context: Context) {
             try {
                 effects.reattach()
                 // apply() runs after the volume is restored (it may set the system step itself).
-                if (guardedIndex < 0) apply()
+                if (guardedIndex < 0) applyAutomatic()
             } finally {
                 if (guardedIndex >= 0) {
                     handler.removeCallbacks(restoreRunnable)
                     handler.postDelayed(restoreRunnable, VolumeGuard.RESTORE_DELAY_MS)
                 }
             }
-            Diagnostics.event(app, "reattach (fresh): $reason (${effects.lastError ?: "ok"}$guardNote)")
+            Diagnostics.event(app, "reattach (fresh): $reason (${effects.lastError ?: "ok"}$guardNote; ${audioState()})")
         } catch (e: Exception) {
             Diagnostics.record(app, "reattach", e)
             releaseVolumeGuard()
         }
     }
-
-    /** System step to restore after a rebuild, or -1 when the volume was not lowered. */
-    private var guardedIndex = -1
-    private val restoreRunnable = Runnable { releaseVolumeGuard() }
 
     /** Restores the volume lowered around a rebuild (also called when the service stops). */
     fun releaseVolumeGuard() {
@@ -314,7 +370,26 @@ class VolumeController private constructor(context: Context) {
         val index = guardedIndex
         if (index < 0) return
         guardedIndex = -1
-        runCatching { setSystemIndex(index) }
+        // Only undo our own change: someone may have moved the volume in the meantime.
+        if (audio.getStreamVolume(STREAM) == loweredIndex) runCatching { setSystemIndex(index) }
+        applyAutomatic()
+    }
+
+    /**
+     * Applies the attenuation after something other than the user's own adjustment. The
+     * system volume wins: it may have been changed or muted without the app noticing, and
+     * writing the remembered level back would make a silenced phone audible again.
+     */
+    private fun applyAutomatic() {
+        if (guardedIndex >= 0) return // runs again when the volume is restored
+        if (active && mode == VolumeModes.Mode.FINE && compareSide == null) {
+            if (audio.isStreamMute(STREAM)) {
+                effects.setGain(engine.outputFor(level).gainDb)
+                notifyChanged()
+                return
+            }
+            syncWithSystem()
+        }
         apply()
     }
 
@@ -357,7 +432,8 @@ class VolumeController private constructor(context: Context) {
 
     private fun apply() {
         if (!active) {
-            effects.setGain(0f)
+            // Off or paused: no effect at all on the output, not even a neutral one.
+            effects.releaseAll()
             notifyChanged()
             return
         }
@@ -425,6 +501,8 @@ class VolumeController private constructor(context: Context) {
         private const val KEY_SUB_STEPS = "sub_steps"
         private const val KEY_STEP_DB = "step_db"
         private const val KEY_MODE = "effect_mode"
+        private const val DEFER_CHECK_MS = 5000L
+
         private const val KEY_LEVEL = "level"
         private const val KEY_DEVICE_RULE = "device_rule"
         private const val KEY_DEVICES = "devices"

@@ -23,7 +23,7 @@ class EffectWatchdog(
     private val context: Context,
     /** Called right away when an output device is added or removed. */
     private val onOutputsChanged: (String) -> Unit = {},
-    private val rebuild: (String) -> Unit,
+    private val rebuild: (Event, String) -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -95,7 +95,7 @@ class EffectWatchdog(
             pending += at
             handler.postAtTime({
                 pending.remove(at)
-                rebuild(reason)
+                rebuild(event, reason)
             }, at)
         }
     }

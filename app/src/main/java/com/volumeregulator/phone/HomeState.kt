@@ -20,6 +20,8 @@ data class HomeState(
     val measuredStepDb: Float? = null,
     val bluetooth: Boolean = false,
     val mode: GlobalEffects.Mode = GlobalEffects.Mode.GLOBAL,
+    /** False while switched off or paused by the device rule (no effect is attached then). */
+    val active: Boolean = true,
     val effectOk: Boolean = true,
     val effectError: String? = null,
     val sessionCount: Int = 0,
@@ -57,7 +59,8 @@ data class HomeState(
                 measuredStepDb = engine.measuredStepSizeDb(stepIndex),
                 bluetooth = c.isBluetoothOutput(),
                 mode = c.effectMode,
-                effectOk = c.effectMode == GlobalEffects.Mode.SESSIONS || c.effects.globalAttached,
+                active = c.active,
+                effectOk = !c.active || c.effectMode == GlobalEffects.Mode.SESSIONS || c.effects.globalAttached,
                 effectError = c.effects.lastError,
                 sessionCount = c.effects.sessionCount,
                 compareSide = c.compareSide,

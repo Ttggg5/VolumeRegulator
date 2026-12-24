@@ -54,20 +54,8 @@ class GlobalEffects(
     }
 
     private fun rebuild() {
-        effects.values.forEach { dp ->
-            runCatching {
-                // Releasing is ours, not a loss.
-                dp.setControlStatusListener(null)
-                dp.setEnableStatusListener(null)
-                dp.release()
-            }
-        }
-        effects.clear()
-        val targets = when (mode) {
-            Mode.GLOBAL -> listOf(GLOBAL_SESSION)
-            Mode.SESSIONS -> knownSessions.toList()
-        }
-        for (session in targets) create(session)?.let { effects[session] = it }
+        releaseAll()
+        attachMissing()
     }
 
     fun onSessionOpened(sessionId: Int) {
@@ -83,13 +71,26 @@ class GlobalEffects(
 
     fun setGain(db: Float) {
         gainDb = db
-        if (mode == Mode.GLOBAL && !globalAttached) attach(GLOBAL_SESSION)
+        attachMissing()
         effects.values.forEach { apply(it) }
     }
 
+    /** Removes every effect (they come back with the next [setGain]). */
     fun releaseAll() {
-        effects.values.forEach { runCatching { it.release() } }
+        effects.values.forEach { dp ->
+            runCatching {
+                // Releasing is ours, not a loss.
+                dp.setControlStatusListener(null)
+                dp.setEnableStatusListener(null)
+                dp.release()
+            }
+        }
         effects.clear()
+    }
+
+    private fun attachMissing() = when (mode) {
+        Mode.GLOBAL -> attach(GLOBAL_SESSION)
+        Mode.SESSIONS -> knownSessions.forEach { attach(it) }
     }
 
     private fun attach(sessionId: Int) {
